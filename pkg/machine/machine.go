@@ -23,6 +23,14 @@ var _ Api = &Machine{}
 type Machine struct {
 	// Maximum number of mutations that can be queued. Default: 1000.
 	QueueLimit uint16
+	// QueueFork is the maximum number of queue items processed in a single
+	// [Machine.processQueue] call, before forking the rest to a new goroutine.
+	// It prevents blocking indefinitely when the queue keeps > 0.
+	// Default: 1000. 0 disables automatic forking.
+	QueueFork uint16
+	// QueueSkip skips (cancels) the next N queued mutations. Use Add to
+	// increment. Default: 0.
+	QueueSkip atomic.Int32
 	// HandlerTimeout defined the time for a handler to execute before it causes
 	// StateException. Default: 1s. See also [Opts.HandlerTimeout].
 	// Using HandlerTimeout can cause race conditions, unless paired with
@@ -224,6 +232,7 @@ func New(ctx context.Context, schema Schema, opts *Opts) *Machine {
 		LogStackTrace:    true,
 		PanicToException: true,
 		QueueLimit:       1000,
+		QueueFork:        1000,
 		DisposeTimeout:   time.Second,
 
 		errInternalCh: make(chan error, 10),
@@ -2224,6 +2233,7 @@ func (m *Machine) processQueue() Result {
 
 	var ret Result
 	var retCollected bool
+	processed := 0
 
 	// execute the queue
 	m.queueRunning.Store(false)
@@ -2251,52 +2261,82 @@ func (m *Machine) processQueue() Result {
 		}
 		m.queueMx.Unlock()
 
+		// skip queued mutations on demand
+		if m.QueueSkip.Load() > 0 {
+			m.QueueSkip.Add(-1)
+			if mut.IsCheck {
+				args := ParseArgs[ACheck](mut.Args)
+				if args.CheckDone != nil {
+					args.Canceled = true
+					closeSafe(args.CheckDone)
+				}
+			}
+			if !retCollected {
+				retCollected = true
+				ret = Canceled
+			}
+			continue
+		}
+		processed++
+
 		// support for context cancelation
 		if mut.ctx != nil && mut.ctx.Err() != nil {
 			if !retCollected {
 				retCollected = true
 				ret = Canceled
 			}
-
-			continue
-		}
-
-		// special case for Eval mutations
-		if mut.Type == mutationEval {
+		} else if mut.Type == mutationEval {
+			// special case for Eval mutations
 			m.currentEval.Store(mut.evalSource)
 			mut.eval()
 			m.currentEval.Store("")
+		} else {
+			t := newTransition(m, mut)
 
-			continue
-		}
-		t := newTransition(m, mut)
-
-		// execute the transition and set active states
-		m.schemaMx.RLock()
-		result := t.emitEvents()
-		if !retCollected {
-			retCollected = true
-			ret = result
-		}
-		m.timeLast.Store(&t.TimeAfter)
-		m.schemaMx.RUnlock()
-		// TODO assert QueueTick same as mut queue tick?
-
-		// parse wait chans
-		if t.Mutation.IsCheck {
-			// TODO test case
-			args := ParseArgs[ACheck](mut.Args)
-			if args.CheckDone != nil {
-				args.Canceled = t.IsAccepted.Load()
-				closeSafe(args.CheckDone)
+			// execute the transition and set active states
+			m.schemaMx.RLock()
+			result := t.emitEvents()
+			if !retCollected {
+				retCollected = true
+				ret = result
 			}
-		} else if t.IsAccepted.Load() && !t.Mutation.IsCheck {
-			// TODO optimize process only when ticks change (incl queue tick)
-			// TODO optimize: check sub ctxs also on canceled txs
-			m.processSubscriptions(t)
+			m.timeLast.Store(&t.TimeAfter)
+			m.schemaMx.RUnlock()
+			// TODO assert QueueTick same as mut queue tick?
+
+			// parse wait chans
+			if t.Mutation.IsCheck {
+				// TODO test case
+				args := ParseArgs[ACheck](mut.Args)
+				if args.CheckDone != nil {
+					args.Canceled = t.IsAccepted.Load()
+					closeSafe(args.CheckDone)
+				}
+			} else if t.IsAccepted.Load() && !t.Mutation.IsCheck {
+				// TODO optimize process only when ticks change (incl queue tick)
+				// TODO optimize: check sub ctxs also on canceled txs
+				m.processSubscriptions(t)
+			}
+
+			t.CleanCache()
 		}
 
-		t.CleanCache()
+		// hand over the execution to a new goroutine, so the current caller
+		// never blocks indefinitely when the queue keeps > 0
+		if m.queueLen.Load() > 0 && m.QueueFork > 0 &&
+			processed >= int(m.QueueFork) {
+
+			m.AddErr(ErrQueueFork, nil)
+			m.t.Store(nil)
+			m.queueProcessing.Store(false)
+			// keep queueRunning, so WhenQueueEnds waits for the new processor
+			go m.processQueue()
+
+			if !retCollected {
+				ret = Canceled
+			}
+			return ret
+		}
 	}
 
 	// release the locks
