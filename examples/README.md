@@ -15,6 +15,7 @@
   - [**TUI**](/examples/tui)
   - [**WASM**](/examples/wasm)
   - [**WASM Workflow**](/examples/wasm_workflow)
+- Other examples
   - [Asynq FileProcessing](/examples/asynq_fileprocessing/fileprocessing_task.go)
   - [DAG Dependency Graph](/examples/dag_dependency_graph/dependency_graph.go)
   - [Fan Out Fan In](/examples/fan_out_in/example_fan_out_in.go)

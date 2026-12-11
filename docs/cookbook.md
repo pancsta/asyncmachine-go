@@ -13,6 +13,7 @@ See also:
   - [Activation handler with negotiation](#activation-handler-with-negotiation)
   - [De-activation handler with negotiation](#de-activation-handler-with-negotiation)
   - [State to state handlers](#state-to-state-handlers)
+  - [Partial acceptance](#partial-acceptance)
   - [Global negotiation handler](#global-negotiation-handler)
   - [Global final handler](#global-final-handler)
   - [Common imports](#common-imports)
@@ -56,6 +57,10 @@ See also:
   - [RPC Multiplexer](#rpc-multiplexer)
   - [RPC Multiplexer with custom server](#rpc-multiplexer-with-custom-server)
   - [RPC REPL with args name completion](#rpc-repl-with-args-name-completion)
+  - [Graph](#graph)
+  - [NetworkGraph](#networkgraph)
+  - [Graph DB](#graph-db)
+  - [Graph History](#graph-history)
   - [Define typesafe args per state](#define-typesafe-args-per-state)
   - [Expose typesafe args to aRPC](#expose-typesafe-args-to-arpc)
   - [Pass typesafe args](#pass-typesafe-args)
@@ -106,6 +111,44 @@ func (h *Handlers) FooBar(e *am.Event) {}
 func (h *Handlers) BarBaz(e *am.Event) {}
 ```
 
+## Partial acceptance
+
+```go
+// reject this state if called directly
+func (h *Handlers) FooEnter(e *am.Event) am.S {
+    if e.StateCalled() {
+        return e.AcceptWithoutThis()
+    }
+    return e.Accept()
+}
+
+// reject this state if implied by another state
+func (h *Handlers) BarEnter(e *am.Event) am.S {
+    if e.StateImplied() {
+        return e.AcceptWithoutThis()
+    }
+    return e.Accept()
+}
+
+// reject Foo if called directly
+func (h *Handlers) BazEnter(e *am.Event) am.S {
+    if e.Transition().CalledStates().Is1("Foo") {
+        return e.AcceptWithout1("Foo")
+    }
+    return e.Accept()
+}
+```
+
+```go
+// all called states minus the given ones
+return e.AcceptWithout(am.S{"Foo", "Bar"})
+
+// ...
+
+// cancel the whole transition, same as returning false
+return e.Cancel()
+```
+
 ## Global negotiation handler
 
 ```go
@@ -128,11 +171,14 @@ func (h *Handlers) AnyState(e *am.Event) {}
 
 ```go
 import (
-    amhelp "github.com/pancsta/asyncmachine-go/pkg/helpers"
     am "github.com/pancsta/asyncmachine-go/pkg/machine"
-    arpc "github.com/pancsta/asyncmachine-go/pkg/rpc"
+    amhelp "github.com/pancsta/asyncmachine-go/pkg/helpers"
+    amnew "github.com/pancsta/asyncmachine-go/pkg/helpers/new"
     ampipe "github.com/pancsta/asyncmachine-go/pkg/states/pipes"
+    amgraph "github.com/pancsta/asyncmachine-go/pkg/graph"
     amtele "github.com/pancsta/asyncmachine-go/pkg/telemetry"
+    arpc "github.com/pancsta/asyncmachine-go/pkg/rpc"
+    ssam "github.com/pancsta/asyncmachine-go/pkg/states"
 )
 ```
 
@@ -815,6 +861,42 @@ arpc.MachReplEnv(mach, &arpc.ReplOpts{
     AddrDir:   "tmp",
     Args:      ArgsRpc,
 })
+```
+
+## Graph
+
+```go
+graph, _ := amgraph.New(parentMach)
+```
+
+## NetworkGraph
+
+```go
+netGraph, _ := amgraph.NewNetworkGraph(ctx, "localhost:12735", graph)
+```
+
+## Graph DB
+
+```go
+db := graphgql.NewDb(g)
+db, _ := graphchickpeas.NewDbGraph()
+
+netGraph, _ := amgraph.NewNetworkGraph(ctx, "localhost:12735", graph,
+    amgraph.NetworkGraphOpts{Db: db})
+
+addr, _ := netGraph.StartDbHttpServer("localhost:12736")
+```
+
+## Graph History
+
+```go
+shard0, _, _ := amhistgorm.NewDb("amhist-0", false)
+shard1, _, _ := amhistgorm.NewDb("amhist-1", false)
+
+histGraph, _ := amgraph.NewHistoryGraph(g, []*gorm.DB{shard0, shard1},
+    amhistgorm.Config{BaseConfig: amhist.BaseConfig{
+        StoreTransitions: true,
+    }})
 ```
 
 ## Define typesafe args per state

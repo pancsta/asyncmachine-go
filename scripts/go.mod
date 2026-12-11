@@ -63,7 +63,7 @@ require (
 	github.com/ncruces/go-sqlite3/gormlite v0.34.0 // indirect
 	github.com/ncruces/julianday v1.0.0 // indirect
 	github.com/orsinium-labs/enum v1.5.0 // indirect
-	github.com/pancsta/cview v1.6.0 // indirect
+	github.com/pancsta/cview v1.6.1 // indirect
 	github.com/pancsta/gochickpeas v0.0.0-20261104105447-4a20cacfdf7d // indirect
 	github.com/power-devops/perfstat v0.0.0-20260916203055-22a1a467d9f0 // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect

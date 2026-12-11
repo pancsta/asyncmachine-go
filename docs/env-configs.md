@@ -170,6 +170,22 @@ AM_RPC_LOG_MUX=1
 AM_RPC_DBG=1
 
 ### ### ###
+### AM-RELAY
+### ### ###
+
+# comma-separated allowed WebSocket origins
+# defaults to ""
+AM_RELAY_ACL_WS_ORIGIN=http://localhost:8080,https://example.com
+
+# comma-separated allowed machine IDs
+# defaults to ""
+AM_RELAY_ACL_MACH_ID=relay,browser-1
+
+# comma-separated allowed API keys
+# defaults to ""
+AM_RELAY_ACL_API_KEY=secret-1,secret-2
+
+### ### ###
 ### NODE
 ### ### ###
 

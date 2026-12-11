@@ -16,6 +16,10 @@ consumes either `/pkg/telemetry/dbg` (large and explicit) or
 `/pkg/rpc.MsgServerUpdate` (checksumed diffs). It outputs as MD, DOT, SVG, D2,
 Mermaid, and `encoding/gob`. aRPC connections are inferred from machine tags.
 
+```go
+graph, _ := amgraph.New(parentMach)
+```
+
 ## NetworkGraph
 
 **NetworkGraph** is a UDP-based synchronization node for **Graph** instances. It can
@@ -23,6 +27,14 @@ form any custom mesh network topology to create the desired redundancy of stream
 and sink nodes (cycles allowed). It features basic encryption, but running over
 **Wireguard** is advised. It also requires a locally injected `SchemaStore` for all the
 observed state machines.
+
+```go
+netGraph, _ := amgraph.NewNetworkGraph(ctx, "localhost:12735", graph)
+
+// register schemas / emit to upstreams
+_, _ = netGraph.TraceMach(mach)
+netGraph.EmitToAddr("localhost:12736")
+```
 
 ### Features
 
@@ -45,6 +57,16 @@ ng, _ := graph.NewNetworkGraph(ctx, addr, g,
 speaking [Graph Query Language](https://en.wikipedia.org/wiki/Graph_Query_Language)
 (not GraphQL) in read-only mode. It can be attached to a **NetworkGraph**, which
 usually happens on redundant sink nodes.
+
+```go
+db := graphgql.NewDb(g)
+db, _ := graphchickpeas.NewDbGraph()
+
+netGraph, _ := amgraph.NewNetworkGraph(ctx, "localhost:12735", g,
+    amgraph.NetworkGraphOpts{Db: db})
+
+addr, _ := netGraph.StartDbHttpServer("localhost:12736")
+```
 
 Dictionary:
 
@@ -137,16 +159,26 @@ The native backend simply traverses `/pkg/graph.Graph` using a GQL parser from
 
 ## HistoryGraph
 
-**HistoryGraph** wraps **Graph** and tracks history via `/pkg/history/gorm` (N-shards) for all machine present in the
+**HistoryGraph** wraps **Graph** and tracks history via `/pkg/history/gorm` (N-shards) for all machines present in the
 graph. **NetworkGraph** supports running
 [MemoryApi](https://pkg.go.dev/github.com/pancsta/asyncmachine-go/pkg/history#MemoryApi) queries over the `/history`
 endpoint.
+
+```go
+shard0, _, _ := amhistgorm.NewDb("amhist-0", false)
+shard1, _, _ := amhistgorm.NewDb("amhist-1", false)
+
+histGraph, _ := amgraph.NewHistoryGraph(g, []*gorm.DB{shard0, shard1},
+    amhistgorm.Config{BaseConfig: amhist.BaseConfig{
+        StoreTransitions: true,
+    }})
+```
 
 ### Topology Examples
 
 <div align="center">
     <a href="https://pancsta.github.io/assets/asyncmachine-go/diagrams/netgraph-ring.d2.dark.svg">
-        <img style="min-height: 135px"
+        <img
             src="https://pancsta.github.io/assets/asyncmachine-go/diagrams/netgraph-ring.d2.dark.svg"
             alt="4-cluster GQL ring diagram" />
     </a>

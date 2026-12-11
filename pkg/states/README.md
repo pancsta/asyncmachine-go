@@ -132,7 +132,7 @@ will share a single queue). Nested schemas combine nicely with handler prefixes 
 
 ```go
 type NestedStatesDef struct {
-	*StatesBase
+	*StatesBaseNested
 
 	Nested1 string
 	Nested2 string
@@ -154,7 +154,7 @@ type BasicStatesDef struct {
 
 var BasicSchema = Schema{}.Merge(
   // prefix with "Parent1"
-	NestedSchema.Nest(ssB.Parent1.Prefix(), ssN.Names()),
+	ssB.Parent1.Nest(NestedSchema, ssN.Names()),
 	Schema{
 		ssB.Heartbeat: {},
 		// override a nested state

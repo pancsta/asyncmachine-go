@@ -44,7 +44,13 @@ go run github.com/pancsta/asyncmachine-go/tools/cmd/am-vis@latest
 
 ## Features
 
-`$ am-vis render-dump --help`
+Commands:
+
+- `render-dump`
+- `inspect-dump`
+- `render-schema`
+
+`$ am-vis --help`
 
 ```bash
 Render diagrams of interconnected state machines.
@@ -78,7 +84,10 @@ am-vis inspect-dump mymach.gob.br
 # render a YAML schema
 am-vis render-schema schema.yml
 
-Usage: am-vis [--render-distance RENDER-DISTANCE] [--render-depth RENDER-DEPTH] [--render-start] [--render-ready] [--render-exception] [--render-states] [--render-inherited] [--render-pipes] [--render-detailed-pipes] [--render-relations] [--render-conns] [--render-parent-rel] [--render-half-conns] [--render-half-pipes] [--render-nest-submachines] [--render-tags] [--bird] [--map] [--output-png] [--output-d2 tala|none|elk|dagre] [--output-filename OUTPUT-FILENAME] [--debug] [--version] <command> [<args>]
+# render a YAML schema with active states (odd ticks, YAML state order)
+am-vis --mach-time 1,1,0,1 render-schema schema.yml
+
+Usage: am-vis [--render-distance RENDER-DISTANCE] [--render-depth RENDER-DEPTH] [--render-start] [--render-ready] [--render-exception] [--render-states] [--render-inherited] [--render-pipes] [--render-detailed-pipes] [--render-relations] [--render-conns] [--render-parent-rel] [--render-half-conns] [--render-half-pipes] [--render-nest-submachines] [--render-tags] [--bird] [--map] [--output-png] [--output-d2 tala|none|elk|dagre] [--output-filename OUTPUT-FILENAME] [--mach-time 1,2,3] [--debug] [--version] <command> [<args>]
 
 Options:
   --render-distance RENDER-DISTANCE, -d RENDER-DISTANCE [default: 0]

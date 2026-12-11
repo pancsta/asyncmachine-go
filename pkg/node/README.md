@@ -110,7 +110,7 @@ State schema from [/pkg/node/states/ss_node_worker.go](/pkg/node/states/ss_node_
 
 <div align="center">
     <a href="https://pancsta.github.io/assets/asyncmachine-go/schemas/node-worker.svg?raw=true">
-        <img style="min-height: 201px"
+        <img
             src="https://pancsta.github.io/assets/asyncmachine-go/schemas/node-worker.svg?raw=true"
             alt="worker schema" />
     </a>
@@ -152,7 +152,7 @@ State schema from [/pkg/node/states/ss_supervisor.go](/pkg/node/states/ss_superv
 
 <div align="center">
     <a href="https://pancsta.github.io/assets/asyncmachine-go/schemas/node-supervisor.svg?raw=true">
-        <img style="min-height: 302px"
+        <img
             src="https://pancsta.github.io/assets/asyncmachine-go/schemas/node-supervisor.svg?raw=true"
             alt="worker schema" />
     </a>
@@ -217,7 +217,7 @@ State schema from [/pkg/node/states/ss_node_client.go](/pkg/node/states/ss_node_
 
 <div align="center">
     <a href="https://pancsta.github.io/assets/asyncmachine-go/schemas/node-client.svg?raw=true">
-        <img style="min-height: 327px"
+        <img
             src="https://pancsta.github.io/assets/asyncmachine-go/schemas/node-client.svg?raw=true"
             alt="worker schema" />
     </a>
