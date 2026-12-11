@@ -38,7 +38,6 @@ var ss = ssdbg.DebuggerStates
 //
 //nolint:lll
 type Params struct {
-
 	// line args
 
 	MachUrl string `arg:"positional" help:"Machine URL to connect to"`
@@ -57,6 +56,8 @@ type Params struct {
 
 	EnableClipboard      bool        `arg:"--enable-clipboard" default:"true" help:"Enable clipboard support"`
 	EnableMouse          bool        `arg:"--enable-mouse" default:"true" help:"Enable mouse support"`
+	JsonlFile            string      `arg:"--jsonl" help:"JSONL log file to match against a selected state via the mach_ctx field, creates ctx.jsonl inside --dir (EXPERIMENTAL)"`
+	JsonlLines           int         `arg:"--jsonl-lines" default:"100" help:"Number of mach_ctx lines around the selected tick to write to ctx.jsonl"`
 	FilterAutoTx         bool        `arg:"--filter-auto" help:"Filter automatic transitions"`
 	FilterAutoCanceledTx bool        `arg:"--filter-auto-canceled" help:"Filter automatic canceled transitions"`
 	FilterCanceledTx     bool        `arg:"--filter-canceled" help:"Filter canceled transitions"`
@@ -1025,8 +1026,10 @@ var StateCalls = []am.CallSignature{
 	},
 	{
 		States: am.S{ss.WebSocketDiag},
-		Needed: []string{"WebSocketConn", "HttpRequest", "HttpResponseWriter",
-			"DoneChan"},
+		Needed: []string{
+			"WebSocketConn", "HttpRequest", "HttpResponseWriter",
+			"DoneChan",
+		},
 		Optional: []string{"Addr"},
 	},
 	{

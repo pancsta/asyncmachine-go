@@ -179,6 +179,11 @@ type Debugger struct {
 	logLastResize     uint64
 	sshSrv            *ssh.Server
 	logFile           *os.File
+	// jsonlCtx is an external JSONL source narrowed by the current ctx:// URL.
+	jsonlCtx *jsonlCtx
+	// TODO state: remove
+	ctxJsonl       context.Context
+	ctxJsonlCancel context.CancelFunc
 	// TODO handle in LogBuiltState
 	logFileMx         sync.Mutex
 	statusBarLeft     *cview.TextView
@@ -603,6 +608,13 @@ func (d *Debugger) hSetParams(p types.Params) error {
 		d.hInitLogFile()
 	}
 
+	// external JSONL machine lines for the selected ctx:// URL
+	if p.JsonlFile != "" {
+		if err := d.hInitJsonlCtx(p); err != nil {
+			return err
+		}
+	}
+
 	// tx files
 	if p.OutputTx {
 		if err := d.hInitTxFile(); err != nil {
@@ -942,6 +954,9 @@ func (d *Debugger) hSetCursor1(e *am.Event, args *A) {
 	}
 
 	d.hUpdateTraces(ctx)
+
+	// narrow the external JSONL by the selected ctx:// URL
+	d.hScheduleJsonlUpdate()
 
 	// diagrams
 	d.Mach.GoAfter(ctx, time.Second, func() {
@@ -1410,6 +1425,14 @@ func (d *Debugger) MachAddr() *types.MachAddress {
 }
 
 func (d *Debugger) Dispose() {
+	if d.ctxJsonlCancel != nil {
+		d.ctxJsonlCancel()
+	}
+	if d.jsonlCtx != nil {
+		_ = d.jsonlCtx.close()
+		d.jsonlCtx = nil
+	}
+
 	// TODO switch to Disposed mixin
 	// logger
 	logger := d.params.DbgLogger
@@ -2220,6 +2243,60 @@ func (d *Debugger) hUpdateTimelineTx() {
 	}
 	d.timelineTxs.SetTitle(title)
 	d.timelineTxs.SetEmptyRune(' ')
+}
+
+// hTimelineLinks returns mach:// links for up to amount visible txs before and
+// after the current cursor. Cursor 0 points to the first transition.
+func (d *Debugger) hTimelineLinks(amount int) ([]string, error) {
+	c := d.C
+	if c == nil {
+		return nil, fmt.Errorf("no client selected")
+	}
+	if amount < 1 {
+		return nil, fmt.Errorf("amount must be greater than 0")
+	}
+	if len(c.MsgTxs) == 0 {
+		return nil, nil
+	}
+
+	cursor1 := c.CursorTx1
+	if cursor1 == 0 {
+		cursor1 = 1
+	}
+	if cursor1 > len(c.MsgTxs) {
+		return nil, fmt.Errorf("cursor %d out of range 1..%d",
+			cursor1, len(c.MsgTxs))
+	}
+
+	visible := c.MsgTxsFiltered
+	if len(visible) == 0 {
+		return nil, nil
+	}
+
+	// cursor 0 points to the first visible transition
+	pos := 0
+	if c.CursorTx1 > 0 {
+		pos = slices.Index(visible, c.CursorTx1-1)
+		if pos < 0 {
+			return nil, nil
+		}
+	}
+
+	lo := max(0, pos-amount)
+	hi := min(len(visible), pos+amount+1)
+	links := make([]string, 0, hi-lo)
+	for _, idx := range visible[lo:hi] {
+		tx := c.MsgTxs[idx]
+		if tx == nil || tx.ID == "" {
+			continue
+		}
+		links = append(links, (&types.MachAddress{
+			MachId: c.Id,
+			TxId:   tx.ID,
+		}).StringBase())
+	}
+
+	return links, nil
 }
 
 // hUpdateTimelineMarker returns true when the toolbar changed.
