@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/pancsta/asyncmachine-go/internal/utils"
 	amgraph "github.com/pancsta/asyncmachine-go/pkg/graph"
+	am "github.com/pancsta/asyncmachine-go/pkg/machine"
 	dbgtypes "github.com/pancsta/asyncmachine-go/tools/debugger/types"
 	"github.com/pancsta/asyncmachine-go/tools/visualizer"
 	"github.com/pancsta/asyncmachine-go/tools/visualizer/states"
@@ -64,6 +66,8 @@ type Args struct {
 	OutputPng      bool   `arg:"--output-png" help:"Output also PNG"`
 	OutputD2       string `arg:"--output-d2" default:"elk" placeholder:"tala|none|elk|dagre" help:"D2 layout engine (tala, none, elk, dagre)"`
 	OutputFilename string `arg:"-o,--output-filename" default:"am-vis"`
+	// nolint:lll
+	MachTime string `arg:"--mach-time" placeholder:"1,2,3" help:"Inject machine time into a schema render, eg 1,2,3,23 (odd tick = active, YAML state order)"`
 
 	// misc
 
@@ -103,6 +107,9 @@ func (Args) Description() string {
 
 		# render a YAML schema
 		am-vis render-schema schema.yml
+
+		# render a YAML schema with active states (odd ticks, YAML state order)
+		am-vis --mach-time 1,1,0,1 render-schema schema.yml
 	`)
 }
 
@@ -232,17 +239,10 @@ func renderDump(ctx context.Context, args Args, cliArgs []string) error {
 	}
 
 	// render
-	layout, err := parseD2Layout(args.OutputD2)
+	layout, err := setupRenderOutput(args, vis)
 	if err != nil {
 		return err
 	}
-	if layout == visualizer.D2LayoutNone && args.OutputPng {
-		return fmt.Errorf("--output-png is incompatible with --output-d2 none")
-	}
-	vis.R.OutputFilename = args.OutputFilename
-	vis.R.OutputMermaid = false
-	vis.R.OutputD2Layout = layout
-	vis.R.OutputPng = args.OutputPng
 	fmt.Printf("Rendering... please wait\n")
 	if err := vis.R.GenDiagrams(ctx); err != nil {
 		return err
@@ -342,6 +342,17 @@ func renderSchema(ctx context.Context, args Args, cliArgs []string) error {
 	clients := slices.Collect(maps.Values(vis.Clients()))
 	fmt.Printf("Imported %d clients\n", len(clients))
 
+	// inject machine time (active states)
+	if args.MachTime != "" {
+		ticks, err := parseMachTime(args.MachTime)
+		if err != nil {
+			return err
+		}
+		if err := vis.SetMachTime(ticks); err != nil {
+			return err
+		}
+	}
+
 	// presets
 	switch {
 	case args.Map:
@@ -369,15 +380,18 @@ func renderSchema(ctx context.Context, args Args, cliArgs []string) error {
 	}
 
 	// render
-	vis.R.OutputFilename = args.OutputFilename
-	vis.R.OutputMermaid = false
-	vis.R.OutputPng = args.OutputPng
+	layout, err := setupRenderOutput(args, vis)
+	if err != nil {
+		return err
+	}
 	fmt.Printf("Rendering... please wait\n")
 	if err := vis.R.GenDiagrams(ctx); err != nil {
 		return err
 	}
-	fmt.Printf("Rendered %s\n", args.OutputFilename+".svg")
-	fmt.Printf("Rendered %s\n", args.OutputFilename+".d2")
+	fmt.Printf("Rendered %s.d2\n", args.OutputFilename)
+	if layout != visualizer.D2LayoutNone {
+		fmt.Printf("Rendered %s.svg\n", args.OutputFilename)
+	}
 
 	// push debug
 	if args.Debug {
@@ -451,6 +465,52 @@ func applyOverrides(args Args, cliArgs []string, vis *visualizer.Renderer) {
 	if cliParam("--render-depth") {
 		vis.RenderDepth = args.RenderDepth
 	}
+}
+
+// parseMachTime parses a comma-separated list of state ticks, eg "1,2,3".
+// An empty value returns nil.
+func parseMachTime(val string) (am.Time, error) {
+	val = strings.TrimSpace(val)
+	if val == "" {
+		return nil, nil
+	}
+
+	var ret am.Time
+	for _, part := range strings.Split(val, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			return nil, fmt.Errorf("empty --mach-time tick in %q", val)
+		}
+		tick, err := strconv.ParseUint(part, 10, 64)
+		if err != nil {
+			return nil, fmt.Errorf("invalid --mach-time tick %q: %w", part, err)
+		}
+		ret = append(ret, tick)
+	}
+
+	return ret, nil
+}
+
+// setupRenderOutput applies the CLI output options to the renderer and returns
+// the selected D2 layout. Shared by all render subcommands, so options like
+// --output-d2 are honored consistently.
+func setupRenderOutput(
+	args Args, vis *visualizer.Visualizer,
+) (visualizer.D2Layout, error) {
+	layout, err := parseD2Layout(args.OutputD2)
+	if err != nil {
+		return "", err
+	}
+	if layout == visualizer.D2LayoutNone && args.OutputPng {
+		return "", fmt.Errorf("--output-png is incompatible with --output-d2 none")
+	}
+
+	vis.R.OutputFilename = args.OutputFilename
+	vis.R.OutputMermaid = false
+	vis.R.OutputD2Layout = layout
+	vis.R.OutputPng = args.OutputPng
+
+	return layout, nil
 }
 
 // parseD2Layout validates the --output-d2 value. TODO move to go-arg

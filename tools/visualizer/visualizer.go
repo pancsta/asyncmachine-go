@@ -33,6 +33,7 @@ var ss = states.VisualizerStates
 //go:embed diagram.html
 var HtmlDiagram []byte
 
+// TODO proper enum, remove boilerplate from /tools/cmd/am-vis/cmd_vis.go
 // D2Layout is a D2 layout engine name for SVG/PNG output.
 type D2Layout string
 
@@ -265,10 +266,11 @@ func (v *Visualizer) ImportSchema(filename string) error {
 	}
 
 	// init client
+	// state order follows the YAML key order, for deterministic output
 	msg := &amgraph.Machine{
 		Serialized: &am.Serialized{
 			ID:         id,
-			StateNames: schema.Names(),
+			StateNames: index,
 		},
 		Schema: schema,
 	}
@@ -276,6 +278,30 @@ func (v *Visualizer) ImportSchema(filename string) error {
 		return err
 	}
 	v.Mach.Add1(ss.InitClient, am.A{"id": id})
+
+	return nil
+}
+
+// SetMachTime injects machine time (state ticks) into all imported machines,
+// so that states with odd ticks render as active. Ticks are indexed by
+// [amgraph.Machine.StateNames] (eg the YAML state order) and padded with zeros.
+// Passing more ticks than there are states is an error.
+func (v *Visualizer) SetMachTime(ticks am.Time) error {
+	for id, c := range v.Graph.Machines {
+		if len(ticks) > len(c.StateNames) {
+			return fmt.Errorf(
+				"machine time has %d ticks, but machine %s has %d states",
+				len(ticks), id, len(c.StateNames))
+		}
+
+		padded := make(am.Time, len(c.StateNames))
+		copy(padded, ticks)
+		c.Serialized.Time = padded
+		c.MTimeSum = 0
+		for _, tick := range padded {
+			c.MTimeSum += tick
+		}
+	}
 
 	return nil
 }
