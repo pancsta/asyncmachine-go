@@ -169,7 +169,11 @@ func (o *Orchestrator) newBrowserClient(ctx context.Context, id string, conn net
 	client.Conn.Store(&conn)
 	o.workers[id] = client
 	<-client.Mach.WhenQueue(client.Start(nil))
-	prefix := am.Capitalize(id)
+
+	browser := states.BrowserByID(id)
+	if browser == nil {
+		return nil, fmt.Errorf("unknown client ID %s", id)
+	}
 
 	// pipe from RPC client
 	_, err = ampipe.BindMany(client.Mach, o.mach, am.S{
@@ -177,7 +181,7 @@ func (o *Orchestrator) newBrowserClient(ctx context.Context, id string, conn net
 		ssrpc.ClientStates.Ready,
 	}, am.S{
 		ssO.ErrRpc,
-		prefix + "Conn",
+		states.BrowserConnByID(id),
 	})
 	if err != nil {
 		return nil, err
@@ -192,40 +196,40 @@ func (o *Orchestrator) newBrowserClient(ctx context.Context, id string, conn net
 		ssW.Failed,
 	}
 	pipeDest := am.S{
-		am.PrefixErr + prefix,
-		prefix + ssW.Ready,
-		prefix + ssW.Completed,
-		prefix + ssW.Working,
-		prefix + ssW.Failed,
+		states.BrowserErrByID(id),
+		browser.Ready,
+		browser.Completed,
+		browser.Working,
+		browser.Failed,
 	}
 
-	// dispatcher states TODO shorten
+	// dispatcher states
 	if id == "browser2" {
 		pipeSrc = append(pipeSrc,
-			"Browser3"+ssW.Exception,
-			"Browser3"+ssW.Ready,
-			"Browser3"+ssW.Completed,
-			"Browser3"+ssW.Working,
-			"Browser3"+ssW.Failed,
+			ssD.ErrBrowser3,
+			ssD.Browser3.Ready,
+			ssD.Browser3.Completed,
+			ssD.Browser3.Working,
+			ssD.Browser3.Failed,
 
-			"Browser4"+ssW.Exception,
-			"Browser4"+ssW.Ready,
-			"Browser4"+ssW.Completed,
-			"Browser4"+ssW.Working,
-			"Browser4"+ssW.Failed,
+			ssD.ErrBrowser4,
+			ssD.Browser4.Ready,
+			ssD.Browser4.Completed,
+			ssD.Browser4.Working,
+			ssD.Browser4.Failed,
 		)
 		pipeDest = append(pipeDest,
-			am.PrefixErr+"Browser3",
-			"Browser3"+ssW.Ready,
-			"Browser3"+ssW.Completed,
-			"Browser3"+ssW.Working,
-			"Browser3"+ssW.Failed,
+			ssO.ErrBrowser3,
+			ssO.Browser3.Ready,
+			ssO.Browser3.Completed,
+			ssO.Browser3.Working,
+			ssO.Browser3.Failed,
 
-			am.PrefixErr+"Browser4",
-			"Browser4"+ssW.Ready,
-			"Browser4"+ssW.Completed,
-			"Browser4"+ssW.Working,
-			"Browser4"+ssW.Failed,
+			ssO.ErrBrowser4,
+			ssO.Browser4.Ready,
+			ssO.Browser4.Completed,
+			ssO.Browser4.Working,
+			ssO.Browser4.Failed,
 		)
 	}
 
@@ -250,16 +254,16 @@ func (o *Orchestrator) StartWorkState(e *am.Event) {
 	// unset self
 	o.mach.EvRemove1(e, ssO.StartWork, nil)
 	// trigger initial nodes
-	o.mach.EvAdd(e, am.S{ssO.Browser1Work, ssO.Browser2Work}, nil)
+	o.mach.EvAdd(e, am.S{ssO.Browser1.Work, ssO.Browser2.Work}, nil)
 	// memorize when this round started (for no-data retries)
-	// o.lastStart = o.mach.Time(am.S{ssO.Browser1Work, ssO.Browser2Work, ssO.Browser3Work, ssO.Browser4Work})
+	// o.lastStart = o.mach.Time(am.S{ssO.Browser1.Work, ssO.Browser2.Work, ssO.Browser3.Work, ssO.Browser4.Work})
 }
 
 func (o *Orchestrator) Browser1WorkState(e *am.Event) {
 	ctx := o.mach.NewStateCtx(ssO.NetworkReady)
 	args := am.ParseArgs[example.AWorking](e.Args)
 
-	o.mach.EvRemove1(e, ssO.Browser1Work, nil)
+	o.mach.EvRemove1(e, ssO.Browser1.Work, nil)
 	o.mach.Fork(ctx, e, func() {
 		// dont send data when retrying
 		if args.Retry {
@@ -279,7 +283,7 @@ func (o *Orchestrator) Browser2WorkState(e *am.Event) {
 	ctx := o.mach.NewStateCtx(ssO.NetworkReady)
 	args := am.ParseArgs[example.AWorking](e.Args)
 
-	o.mach.EvRemove1(e, ssO.Browser2Work, nil)
+	o.mach.EvRemove1(e, ssO.Browser2.Work, nil)
 	o.mach.Fork(ctx, e, func() {
 		// dont send data when retrying
 		if args.Retry {
@@ -299,16 +303,16 @@ func (o *Orchestrator) Browser3WorkState(e *am.Event) {
 	ctx := o.mach.NewStateCtx(ssO.NetworkReady)
 	args := am.ParseArgs[example.AWorking](e.Args)
 
-	o.mach.EvRemove1(e, ssO.Browser3Work, nil)
+	o.mach.EvRemove1(e, ssO.Browser3.Work, nil)
 	o.mach.Fork(ctx, e, func() {
 		// dont send data when retrying
 		if args.Retry {
-			o.workers["browser2"].NetMach.EvAdd1(e, ssD.Browser3Retry, nil)
+			o.workers["browser2"].NetMach.EvAdd1(e, ssD.Browser3.Retry, nil)
 			return
 		}
 
 		// send initial payload, proxy via browser2
-		o.workers["browser2"].NetMach.EvAdd1(e, ssD.Browser3Work, am.Pass(&example.AWorking{
+		o.workers["browser2"].NetMach.EvAdd1(e, ssD.Browser3.Work, am.Pass(&example.AWorking{
 			// received payload for browser3 from browser1, results in o.payload3 when completed
 			Payload: o.payload1,
 		}))
@@ -319,17 +323,17 @@ func (o *Orchestrator) Browser4WorkState(e *am.Event) {
 	ctx := o.mach.NewStateCtx(ssO.NetworkReady)
 	args := am.ParseArgs[example.AWorking](e.Args)
 
-	o.mach.EvRemove1(e, ssO.Browser4Work, nil)
+	o.mach.EvRemove1(e, ssO.Browser4.Work, nil)
 	o.mach.Fork(ctx, e, func() {
 		// dont send data when retrying
 		if args.Retry {
-			o.workers["browser2"].NetMach.EvAdd1(e, ssD.Browser4Retry, nil)
+			o.workers["browser2"].NetMach.EvAdd1(e, ssD.Browser4.Retry, nil)
 			return
 		}
 
 		// send initial payload, proxy via browser2
 		// proxy via browser2
-		o.workers["browser2"].NetMach.EvAdd1(e, ssD.Browser4Work, am.Pass(&example.AWorking{
+		o.workers["browser2"].NetMach.EvAdd1(e, ssD.Browser4.Work, am.Pass(&example.AWorking{
 			// received payload for browser4 from browser2, results in o.payload4 when completed
 			Payload: o.payload2,
 		}))
@@ -355,33 +359,33 @@ func (o *Orchestrator) ServerPayloadState(e *am.Event) {
 		o.payload1 = payload.Data.([]byte)
 		// failure?
 		if len(o.payload1) == 0 {
-			o.mach.EvAdd1(e, ssO.Browser1Work, retry)
+			o.mach.EvAdd1(e, ssO.Browser1.Work, retry)
 		} else {
-			o.mach.EvAdd1(e, ssO.Browser1Delivered, nil)
+			o.mach.EvAdd1(e, ssO.Browser1.Delivered, nil)
 		}
 	case "browser2":
 		o.payload2 = payload.Data.([]byte)
 		// failure?
 		if len(o.payload2) == 0 {
-			o.mach.EvAdd1(e, ssO.Browser2Work, retry)
+			o.mach.EvAdd1(e, ssO.Browser2.Work, retry)
 		} else {
-			o.mach.EvAdd1(e, ssO.Browser2Delivered, nil)
+			o.mach.EvAdd1(e, ssO.Browser2.Delivered, nil)
 		}
 	case "browser3":
 		o.payload3 = payload.Data.([]byte)
 		// failure?
 		if len(o.payload3) == 0 {
-			o.mach.EvAdd1(e, ssO.Browser3Work, retry)
+			o.mach.EvAdd1(e, ssO.Browser3.Work, retry)
 		} else {
-			o.mach.EvAdd1(e, ssO.Browser3Delivered, nil)
+			o.mach.EvAdd1(e, ssO.Browser3.Delivered, nil)
 		}
 	case "browser4":
 		o.payload4 = payload.Data.([]byte)
 		// failure?
 		if len(o.payload4) == 0 {
-			o.mach.EvAdd1(e, ssO.Browser4Work, retry)
+			o.mach.EvAdd1(e, ssO.Browser4.Work, retry)
 		} else {
-			o.mach.EvAdd1(e, ssO.Browser4Delivered, nil)
+			o.mach.EvAdd1(e, ssO.Browser4.Delivered, nil)
 		}
 	}
 }

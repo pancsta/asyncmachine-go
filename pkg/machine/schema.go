@@ -14,17 +14,14 @@ import (
 
 // ///// ///// /////
 
-// StatesBase is the base class for schema states definition, providing compiler
-// safety and holding order of state names, as well as groups.
-type StatesBase struct {
+// StatesBaseNested is the base class for nested schema states definitions.
+// Unlike [StatesBase], it has no [StatesBase.Exception] field, because
+// Exception is a global state which should only be defined once per machine.
+type StatesBaseNested struct {
 	// TODO rename to SchemaStates
 
 	// TODO Prefix, support prefixing index and struct field vals
 
-	// Exception is the only built-in state and mean a global error. All errors
-	// have to [State.Require] the Exception state. If [Machine.PanicToErr] is
-	// true, Exception will receive it.
-	Exception   string
 	names       S
 	groups      map[string][]int
 	groupsOrder []string
@@ -32,34 +29,66 @@ type StatesBase struct {
 	prefix string
 }
 
+var _ States = &StatesBaseNested{}
+
+// StatesBase is the base class for schema states definition, providing compiler
+// safety and holding order of state names, as well as groups.
+type StatesBase struct {
+	StatesBaseNested
+
+	// Exception is the only built-in state and mean a global error. All errors
+	// have to [State.Require] the Exception state. If [Machine.PanicToErr] is
+	// true, Exception will receive it.
+	Exception string
+}
+
 var _ States = &StatesBase{}
 
 // Prefix returns the nesting prefix for this state definition.
-func (b *StatesBase) Prefix() string {
+func (b *StatesBaseNested) Prefix() string {
 	return b.prefix
 }
 
-func (b *StatesBase) Names() S {
+func (b *StatesBaseNested) Names() S {
 	return b.names
 }
 
-func (b *StatesBase) StateGroups() (map[string][]int, []string) {
+func (b *StatesBaseNested) StateGroups() (map[string][]int, []string) {
 	return b.groups, b.groupsOrder
 }
 
-func (b *StatesBase) SetNames(names S) {
+func (b *StatesBaseNested) SetNames(names S) {
 	b.names = slicesUniq(names)
 }
 
-func (b *StatesBase) SetStateGroups(groups map[string][]int, order []string) {
+func (b *StatesBaseNested) SetStateGroups(
+	groups map[string][]int, order []string,
+) {
 	b.groups = groups
 	b.groupsOrder = order
 }
 
-// States is the vase interface for schema states. TODO name to SchemaStates?
+func (b *StatesBaseNested) setPrefix(prefix string) {
+	b.prefix = prefix
+}
+
+// Nest prefixes schema's states with this schema's prefix, sets this schema's
+// state names, and returns the nested schema.
+func (b *StatesBaseNested) Nest(schema Schema, states S) Schema {
+	ret, names := nestSchema(schema, b.Prefix(), states)
+	b.SetNames(names)
+
+	return ret
+}
+
+// States is the vase interface for schema states. TODO refac to SchemaStatesApi
 type States interface {
 	// Names returns the state names of the state machine.
 	Names() S
+	Prefix() string
+	// Nest prefixes schema's states with this schema's prefix, sets this
+	// schema's state names, and returns the nested schema.
+	Nest(schema Schema, states S) Schema
 	StateGroups() (map[string][]int, []string)
 	SetNames(S)
 	SetStateGroups(map[string][]int, []string)
@@ -271,19 +300,30 @@ func (s Schema) AdjacentStates(state string) S {
 	return slices.Concat(data.Add, data.After, data.Require, data.Remove)
 }
 
+// Nest prefixes schema's states with prefix and returns the nested schema.
+// Use [States.Nest] to also set the state names on the schema definition.
+// Deprecated, use [States.Nest] instead.
 func (s Schema) Nest(prefix string, states S) Schema {
-	ret := Schema{}
+	ret, _ := nestSchema(s, prefix, states)
 
-	for _, state := range states {
+	return ret
+}
+
+func nestSchema(s Schema, prefix string, states S) (Schema, S) {
+	ret := Schema{}
+	names := make(S, len(states))
+
+	for i, state := range states {
 		st := s[state]
 		st.Require = prefixRels(prefix, states, st.Require)
 		st.Add = prefixRels(prefix, states, st.Add)
 		st.Remove = prefixRels(prefix, states, st.Remove)
 		st.After = prefixRels(prefix, states, st.After)
 		ret[prefix+state] = st
+		names[i] = prefix + state
 	}
 
-	return ret
+	return ret, names
 }
 
 // Get a map index with a default ret value.

@@ -109,7 +109,7 @@ func TestGroups(t *testing.T) {
 }
 
 type NestedStatesDef struct {
-	*StatesBase
+	*StatesBaseNested
 
 	Nested1 string
 	Nested2 string
@@ -131,7 +131,7 @@ type BasicStatesDef struct {
 
 var BasicSchema = Schema{}.Merge(
 	// prefix with "Parent1"
-	NestedSchema.Nest(par1, ssN.Names()),
+	ssB.Parent1.Nest(NestedSchema, ssN.Names()),
 	Schema{
 		ssB.Heartbeat: {},
 		// override a nested state
@@ -152,6 +152,13 @@ func TestNestedSchema(t *testing.T) {
 	assert.Equal(t, "Heartbeat", BasicSchema[ssB.Parent1.Nested1].Remove[1])
 	assert.True(t, BasicSchema[ssB.Parent1.Nested2].Multi)
 	assert.False(t, BasicSchema[ssB.Parent1.Nested3].Multi)
+
+	names := ssB.Names()
+	assert.True(t, names.Has(StateException))
+	assert.False(t, names.Has("Parent1Exception"))
+	assert.ElementsMatch(t, S{
+		"Parent1Nested1", "Parent1Nested2", "Parent1Nested3",
+	}, ssB.Parent1.Names())
 }
 
 // TestPartialImpliedHandlers rejects itself when implied by relations.
