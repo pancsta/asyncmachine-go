@@ -275,6 +275,8 @@ func (d *Debugger) StateNameSelectedState(e *am.Event) {
 	}
 
 	d.hUpdateStatusBar()
+	d.hUpdateTraces(ctx)
+	d.hDraw()
 
 	// diagrams
 	d.Mach.GoAfter(ctx, time.Second, func() {
@@ -304,6 +306,8 @@ func (d *Debugger) StateNameSelectedEnd(e *am.Event) {
 	d.selectedState.Store(new(string))
 	d.hUpdateSchemaTree()
 	d.hUpdateStatusBar()
+	d.hUpdateTraces(d.Mach.Context())
+	d.hDraw()
 }
 
 var _ = ss.Playing

@@ -297,6 +297,11 @@ func (c *Client) TxExecutedBy(idx int) *dbg.DbgMsgTx {
 }
 
 func (c *Client) TxAtMachTime(sum uint64) int {
+	l := len(c.MsgTxsParsed)
+	if l == 0 {
+		return -1
+	}
+
 	idx, ok := slices.BinarySearchFunc(c.MsgTxsParsed,
 		&types.MsgTxParsed{TimeSum: sum}, func(i, j *types.MsgTxParsed) int {
 			if i.TimeSum < j.TimeSum {
@@ -307,11 +312,21 @@ func (c *Client) TxAtMachTime(sum uint64) int {
 
 			return 0
 		})
-
-	if !ok {
-		return 0
+	if ok {
+		return idx
 	}
 
+	if idx <= 0 {
+		return 0
+	}
+	if idx >= l {
+		return l - 1
+	}
+
+	prev, next := c.MsgTxsParsed[idx-1], c.MsgTxsParsed[idx]
+	if sum-prev.TimeSum <= next.TimeSum-sum {
+		return idx - 1
+	}
 	return idx
 }
 
