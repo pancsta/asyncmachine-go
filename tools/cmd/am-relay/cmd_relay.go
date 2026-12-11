@@ -15,10 +15,8 @@ import (
 	"github.com/pancsta/asyncmachine-go/tools/relay/types"
 )
 
-var (
-	ss   = states.RelayStates
-	args types.CliArgs
-)
+var ss = states.RelayStates
+var args types.CliArgs
 
 func main() {
 	p := arg.MustParse(&args)
@@ -31,10 +29,23 @@ func main() {
 		os.Exit(0)
 	}
 
+	if args.Convert != nil {
+		if args.Convert.HistoryToDbg == nil {
+			p.Fail("missing convert subcommand (history-to-dbg)")
+		}
+		if err := relay.ConvertHistoryToDbg(
+			ctx, args.Convert.HistoryToDbg,
+		); err != nil {
+			p.Fail(err.Error())
+		}
+
+		return
+	}
+
 	args.ResolveCLI()
 	if !args.AnyEnabled() {
 		p.Fail("no command selected (--dbg/--wasm/--arpc-to-dbg/" +
-			"--rest/--grpc/--graph)")
+			"--rest/--grpc/--graph/convert)")
 	}
 
 	if err := run(ctx, args); err != nil {
