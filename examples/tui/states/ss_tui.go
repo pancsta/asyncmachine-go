@@ -3,6 +3,8 @@ package states
 import (
 	"context"
 
+	ssApp "github.com/pancsta/cview/states"
+
 	am "github.com/pancsta/asyncmachine-go/pkg/machine"
 	ss "github.com/pancsta/asyncmachine-go/pkg/states"
 )
@@ -16,6 +18,9 @@ type TuiStatesDef struct {
 
 	// inherit from BasicStatesDef
 	*ss.BasicStatesDef
+
+	// cview application states
+	*ssApp.CviewStatesDef
 }
 
 // TuiGroupsDef contains all the state groups Tui state-machine.
@@ -23,7 +28,7 @@ type TuiGroupsDef struct {
 }
 
 // TuiSchema represents all relations and properties of TuiStates.
-var TuiSchema = ss.BasicSchema.Merge(am.Schema{
+var TuiSchema = ssApp.AppSchema.Merge(am.Schema{
 
 	ssT.Resized:      {},
 	ssT.IncomingData: {},
