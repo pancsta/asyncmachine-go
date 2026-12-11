@@ -1293,9 +1293,32 @@ func (m *Memory) log(msg string, args ...any) {
 
 // NewDb returns a new SQLite DB for GORM.
 func NewDb(name string, debug bool) (*gorm.DB, *sql.DB, error) {
-	// TODO logger
 	if name == "" {
 		name = "amhist"
+	}
+
+	dbG, dbSql, err := OpenDb(name+".sqlite", debug)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !vfs.SupportsSharedMemory {
+		if err = dbG.Exec(`PRAGMA locking_mode=exclusive`).Error; err != nil {
+			return nil, nil, err
+		}
+	}
+
+	// enable WAL
+	if err = dbG.Exec(`PRAGMA journal_mode=wal;`).Error; err != nil {
+		return nil, nil, err
+	}
+
+	return dbG, dbSql, nil
+}
+
+// OpenDb opens an existing SQLite DB for GORM, using the exact path.
+func OpenDb(path string, debug bool) (*gorm.DB, *sql.DB, error) {
+	if path == "" {
+		return nil, nil, fmt.Errorf("db path required")
 	}
 
 	// TODO log slow queries to onErr
@@ -1311,27 +1334,18 @@ func NewDb(name string, debug bool) (*gorm.DB, *sql.DB, error) {
 	}
 
 	// expose internal SQLite to share with other drivers
-	dbG, err := gorm.Open(gormlite.Open(name+".sqlite"), &gorm.Config{
+	dbG, err := gorm.Open(gormlite.Open(path), &gorm.Config{
 		Logger: logger.New(log.New(os.Stdout, "\r\n", log.LstdFlags), cfg),
 	})
 	if err != nil {
 		return nil, nil, err
-	} else if dbSql, err := dbG.DB(); err != nil {
-		return nil, nil, err
-	} else {
-		if !vfs.SupportsSharedMemory {
-			if err = dbG.Exec(`PRAGMA locking_mode=exclusive`).Error; err != nil {
-				return nil, nil, err
-			}
-		}
-
-		// enable WAL
-		if err = dbG.Exec(`PRAGMA journal_mode=wal;`).Error; err != nil {
-			return nil, nil, err
-		}
-
-		return dbG, dbSql, err
 	}
+	dbSql, err := dbG.DB()
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return dbG, dbSql, nil
 }
 
 // GetMachine returns a machine record for a given machine id.
