@@ -252,8 +252,10 @@ func (r *Renderer) outputD2(ctx context.Context) error {
 	r.adjMap = r.graph.AdjacencyMap()
 
 	// state classes
+	// sorted for deterministic output
 	classes := ""
-	for _, c := range r.graph.Machines {
+	for _, machId := range slices.Sorted(maps.Keys(r.graph.Machines)) {
+		c := r.graph.Machines[machId]
 		if !r.shouldRenderMach(c.ID) {
 			continue
 		}
@@ -269,7 +271,8 @@ func (r *Renderer) outputD2(ctx context.Context) error {
 	r.buf.WriteString(strings.ReplaceAll(d2Header, "#${CLASSES}", classes))
 
 	// 1st pass - requested machs and neighbours
-	for src := range r.adjMap {
+	// sorted for deterministic output
+	for _, src := range slices.Sorted(maps.Keys(r.adjMap)) {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -289,7 +292,7 @@ func (r *Renderer) outputD2(ctx context.Context) error {
 	}
 
 	// collect what was rendered
-	renderedMachs := slices.Collect(maps.Keys(r.renderedMachs))
+	renderedMachs := slices.Sorted(maps.Keys(r.renderedMachs))
 
 	// 2nd pass - render adjecents as halfs
 	adjs := r.adjsMachsToRender
@@ -632,10 +635,12 @@ func (r *Renderer) outputD2Mach(ctx context.Context, machId string) error {
 	conns := ""
 	removeRels := map[string]struct{}{}
 	// TODO extract & split
-	for _, edge := range r.adjMap[machId] {
+	// sorted for deterministic output
+	for _, targetId := range slices.Sorted(maps.Keys(r.adjMap[machId])) {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		edge := r.adjMap[machId][targetId]
 
 		target, err := r.graph.Vertex(edge.Target)
 		if err != nil {
@@ -728,10 +733,12 @@ func (r *Renderer) outputD2HalfMach(
 	parent := ""
 	pipes := ""
 	conns := ""
-	for _, edge := range r.adjMap[machId] {
+	// sorted for deterministic output
+	for _, targetId := range slices.Sorted(maps.Keys(r.adjMap[machId])) {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		edge := r.adjMap[machId][targetId]
 
 		graphConn, err := r.graph.Connection(machId, edge.Target)
 		if err != nil {
