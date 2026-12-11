@@ -49,7 +49,7 @@ Additionally, remote RPC network-machines can also have RPC servers attached to 
 
 <div align="center">
     <a href="https://pancsta.github.io/assets/asyncmachine-go/diagrams/arpc.d2.dark.svg">
-        <img style="min-height: 135px"
+        <img
             src="https://pancsta.github.io/assets/asyncmachine-go/diagrams/arpc.d2.dark.svg"
             alt="diagram" />
     </a>
@@ -170,7 +170,7 @@ State schema from [/pkg/rpc/states/ss_rpc.go](/pkg/rpc/states/ss_rpc.go).
 
 <div align="center">
     <a href="https://pancsta.github.io/assets/asyncmachine-go/schemas/rpc-server.svg?raw=true">
-        <img style="min-height: 293px"
+        <img
             src="https://pancsta.github.io/assets/asyncmachine-go/schemas/rpc-server.svg?raw=true"
             alt="server schema" />
     </a>
@@ -242,7 +242,7 @@ State schema from [/pkg/rpc/states/ss_rpc.go](/pkg/rpc/states/ss_rpc.go).
 
 <div align="center">
     <a href="https://pancsta.github.io/assets/asyncmachine-go/schemas/rpc-client.svg?raw=true">
-        <img style="min-height: 167px"
+        <img
             src="https://pancsta.github.io/assets/asyncmachine-go/schemas/rpc-client.svg?raw=true"
             alt="client schema" />
     </a>
@@ -294,7 +294,7 @@ State schema from [/pkg/rpc/states/ss_rpc.go](/pkg/rpc/states/ss_rpc.go).
 
 <div align="center">
     <a href="https://pancsta.github.io/assets/asyncmachine-go/schemas/rpc-mux.svg?raw=true">
-        <img style="min-height: 241px"
+        <img
             src="https://pancsta.github.io/assets/asyncmachine-go/schemas/rpc-mux.svg?raw=true"
             alt="multiplexer schema" />
     </a>
@@ -384,7 +384,7 @@ A simple and opinionated benchmark showing a `subscribe-get-process` scenario, i
 
 <div align="center">
     <a href="https://pancsta.github.io/assets/asyncmachine-go/arpc-vs-grpc.png?raw=true">
-        <img style="min-height: 319px"
+        <img
             src="https://pancsta.github.io/assets/asyncmachine-go/arpc-vs-grpc.png?raw=true"
             alt="results - KiB transferred, number of calls" />
     </a>

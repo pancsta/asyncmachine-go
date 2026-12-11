@@ -64,7 +64,7 @@ vector formats. It aims to create **autonomous** workflows with **organic** cont
 
 <div align="center" class="video">
     <a href="https://github.com/pancsta/asyncmachine-go/blob/main/tools/cmd/am-dbg/README.md">
-        <img style="min-height: 820px"
+        <img
             src="https://pancsta.github.io/assets/asyncmachine-go/video-mouse.gif?raw=true"
             alt="TUI Debugger" />
     </a>
@@ -352,11 +352,11 @@ Experimental:
 
 ## Status
 
-Under development, status depends on each package. The bottom layers seem prod grade, the top ones are alpha or testing.
+Under development, status depends on each package, approaching RC (excluding experimental).
 
 <div align="center">
     <a href="https://pancsta.github.io/assets/asyncmachine-go/grafana.dark.png">
-        <img style="min-height: 397px"
+        <img
             src="https://pancsta.github.io/assets/asyncmachine-go/grafana.dark.png"
             alt="grafana dashboard" />
     </a>
@@ -379,14 +379,14 @@ Under development, status depends on each package. The bottom layers seem prod g
 
 ### Roadmap
 
-- high perf netgraph
+- SQL backend for am-dbg
 - more tooling, diagrams, integrations
 - bug fixes and optimizations
 - [ROADMAP.md](/ROADMAP.md)
 
 <div align="center">
     <a href="https://github.com/pancsta/asyncmachine-go/blob/main/tools/cmd/am-vis/README.md#transition-sequence">
-        <img style="min-height: 397px"
+        <img
             src="https://pancsta.github.io/assets/asyncmachine-go/am-vis/tx.svg"
             alt="tx sequence diagram" />
     </a>

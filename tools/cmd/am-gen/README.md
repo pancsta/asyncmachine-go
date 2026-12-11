@@ -18,9 +18,12 @@ $ am-gen schema --states State1,State2:multi \
     --name MyMach
 ```
 
-This will create **ss_mymach.go** and, by default, **states_utils.go** in the current directory. These files should be
-placed in `mypkg/states` (optional). Once generated, the file is edited manually. Read [Typesafe States in /docs/manual.md](/docs/manual.md#typesafe-states)
-for more info.
+This will create **ss_mymach.go** and, by default, **states_utils.go** in the current directory, plus
+**gen/gen.go** which renders the static **states.gen.go** for `tinygo` and `noreflect` builds. These files should be
+placed in `mypkg/states` (optional). Once generated, the file is edited manually. Read
+[Typesafe States in /docs/manual.md](/docs/manual.md#typesafe-states) for more info.
+
+Use `--noreflect=false` to skip the build tags, `//go:generate` directive, and the `gen/` subdirectory.
 
 ## Installation
 
@@ -188,7 +191,7 @@ func NewMyMach(ctx context.Context) *am.Machine {
 ### Schema Help
 
 ```bash
-Usage: am-gen schema [--version] [--inherit INHERIT] [--group GROUP] [--groups GROUPS] [--name NAME] [--force] [--utils] [--global] [--output] [--state STATE] [--states STATES]
+Usage: am-gen schema [--version] [--inherit INHERIT] [--group GROUP] [--groups GROUPS] [--name NAME] [--force] [--utils] [--global] [--noreflect] [--output] [--state STATE] [--states STATES]
 
 Options:
   --version
@@ -201,6 +204,7 @@ Options:
   --force, -f            Override output file (if any)
   --utils, -u            Generate states_utils.go in CWD. Overrides files. [default: true]
   --global               Import pkg/states/global and skip generating states_utils.go [default: true]
+  --noreflect            Generate noreflect build tags and gen/ subdir [default: true]
   --output, -o           Print output to stdout
   --state STATE          Repeatable state name to generate. Eg: --state State1 --state State2:multi
   --states STATES, -s STATES
@@ -214,7 +218,7 @@ Global options:
 ### Schema From File Help
 
 ```bash
-Usage: am-gen schema-from-file [--version] [--inherit INHERIT] [--group GROUP] [--groups GROUPS] [--name NAME] [--force] [--utils] [--global] [--output] FILE
+Usage: am-gen schema-from-file [--version] [--inherit INHERIT] [--group GROUP] [--groups GROUPS] [--name NAME] [--force] [--utils] [--global] [--noreflect] [--output] FILE
 
 Positional arguments:
   FILE                   Path to schema.yml / mach.yml
@@ -230,6 +234,7 @@ Options:
   --force, -f            Override output file (if any)
   --utils, -u            Generate states_utils.go in CWD. Overrides files. [default: true]
   --global               Import pkg/states/global and skip generating states_utils.go [default: true]
+  --noreflect            Generate noreflect build tags and gen/ subdir [default: true]
   --output, -o           Print output to stdout
 
 Global options:
@@ -241,7 +246,7 @@ Global options:
 
 <div align="center">
     <a href="https://pancsta.github.io/assets/asyncmachine-go/grafana.dark.png">
-        <img style="min-height: 397px"
+        <img
             src="https://pancsta.github.io/assets/asyncmachine-go/grafana.dark.png"
             alt="grafana dashboard" />
     </a>

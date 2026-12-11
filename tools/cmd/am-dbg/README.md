@@ -85,7 +85,7 @@ go run github.com/pancsta/asyncmachine-go/tools/cmd/am-dbg@latest \
 - **markers**: the marker timeline gives fast navigation across the whole graph
 
 ```bash
-Usage: am-dbg [--listen-addr LISTEN-ADDR] [--dir DIR] [--clean-on-connect] [--import-data IMPORT-DATA] [--fwd-data FWD-DATA] [--select-connected] [--enable-clipboard] [--enable-mouse] [--filter-auto] [--filter-auto-canceled] [--filter-canceled] [--filter-checks] [--filter-disconn] [--filter-empty] [--filter-errs] [--filter-group] [--filter-health] [--filter-log-level FILTER-LOG-LEVEL] [--filter-queued] [--filter-reader-group] [--output-clients] [--output-diagrams OUTPUT-DIAGRAMS] [--output-diag-group OUTPUT-DIAG-GROUP] [--output-diag-layout OUTPUT-DIAG-LAYOUT] [--output-diag-tx OUTPUT-DIAG-TX] [--output-graph] [--output-log] [--output-mach] [--output-tx] [--ui-mcp] [--ui-ssh] [--ui-web] [--version] [--view VIEW] [--view-log-wrap] [--view-narrow] [--view-rain] [--view-reader] [--view-tail] [--view-theme VIEW-THEME] [--view-timelines VIEW-TIMELINES] [--log-ops-ttl LOG-OPS-TTL] [--max-mem MAX-MEM] [--dbg-am-dbg-addr DBG-AM-DBG-ADDR] [--dbg-go-race] [--dbg-id DBG-ID] [--dbg-log-level DBG-LOG-LEVEL] [--dbg-otel] [--dbg-prof-srv DBG-PROF-SRV] [--dbg-repl] [MACHURL]
+Usage: am-dbg [--listen-addr LISTEN-ADDR] [--dir DIR] [--clean-on-connect] [--import-data IMPORT-DATA] [--fwd-data FWD-DATA] [--select-connected] [--enable-clipboard] [--enable-mouse] [--filter-auto] [--filter-auto-canceled] [--filter-canceled] [--filter-checks] [--filter-disconn] [--filter-empty] [--filter-errs] [--filter-group] [--filter-health] [--filter-log-level FILTER-LOG-LEVEL] [--filter-queued] [--filter-reader-group] [--output-clients] [--output-diagrams OUTPUT-DIAGRAMS] [--output-diag-group OUTPUT-DIAG-GROUP] [--output-diag-layout OUTPUT-DIAG-LAYOUT] [--output-diag-tx OUTPUT-DIAG-TX] [--output-graph] [--output-log] [--output-mach] [--output-tx] [--ui-mcp] [--ui-ssh] [--ui-web] [--version] [--view VIEW] [--view-log-wrap] [--view-narrow] [--view-rain] [--view-reader] [--view-tail] [--view-theme VIEW-THEME] [--view-timelines VIEW-TIMELINES] [--log-ops-ttl LOG-OPS-TTL] [--max-mem MAX-MEM] [--dbg-am-dbg-addr DBG-AM-DBG-ADDR] [--dbg-id DBG-ID] [--dbg-log-level DBG-LOG-LEVEL] [--dbg-otel] [--dbg-prof-srv DBG-PROF-SRV] [--dbg-repl] [MACHURL]
 
 Positional arguments:
   MACHURL                Machine URL to open from the imported file
@@ -150,7 +150,6 @@ Options:
   --max-mem MAX-MEM      Max memory usage (in MB) to flush old transitions [default: 1000]
   --dbg-am-dbg-addr DBG-AM-DBG-ADDR
                          Debug this instance of am-dbg with another one
-  --dbg-go-race          Go race detector is enabled
   --dbg-id DBG-ID        ID of this instance [default: am-dbg]
   --dbg-log-level DBG-LOG-LEVEL
                          Log level produced by this instance, 0-5 (silent-everything) [default: 0]
@@ -215,7 +214,7 @@ follows the current transition and visible states (read-only).
 
 <div align="center">
     <a href="https://pancsta.github.io/assets/asyncmachine-go/am-dbg-dashboard.png">
-        <img style="min-height: 191px"
+        <img
             src="https://pancsta.github.io/assets/asyncmachine-go/am-dbg-dashboard.png"
             alt="grafana dashboard" />
     </a>
@@ -255,6 +254,7 @@ enabled by default via `--ui-mcp` (requires `--ui-web`) and served over Streamab
   - **TextHelp**: text content of the Help dialog.
   - **TextLog**: current log buffer (requires `--output-log`).
   - **TextClients**: full clients list (requires `--output-clients`).
+  - **Timeline**: filtered transitions around the current cursor, one `mach://` link per line.
   - **NetworkGraph**: XML of the network graph (requires `--output-graph`).
   - **Transition Steps**: markdown sequence diagram of the transition steps (requires `--output-tx`).
   - **SerializedMachine**: YAML of the serialized machine state (requires `--output-mach`).
