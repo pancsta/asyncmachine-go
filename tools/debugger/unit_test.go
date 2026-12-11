@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -579,6 +580,112 @@ func TestMcp(t *testing.T) {
 	})
 }
 
+func TestMcpTimeline(t *testing.T) {
+	ctx := context.Background()
+	newTimelineClient := func(n int) *Client {
+		c := &Client{
+			Client: server.NewClient("connId", &dbg.DbgMsgStruct{
+				ID:          "mach-1",
+				StatesIndex: am.S{"Foo"},
+			}),
+		}
+		c.MsgTxs = make([]*dbg.DbgMsgTx, n)
+		c.MsgTxsParsed = make([]*types.MsgTxParsed, n)
+		c.MsgTxsFiltered = make([]int, n)
+		for i := range n {
+			c.MsgTxs[i] = &dbg.DbgMsgTx{
+				ID:           "tx-" + strconv.Itoa(i+1),
+				MachineID:    "mach-1",
+				CalledStates: am.S{"Foo"},
+				Accepted:     true,
+			}
+			c.MsgTxsParsed[i] = &types.MsgTxParsed{}
+			c.MsgTxsFiltered[i] = i
+		}
+
+		return c
+	}
+
+	mach := am.New(nil, states.DebuggerSchema, nil)
+	d := &Debugger{
+		Mach: mach,
+		C:    newTimelineClient(120),
+	}
+	srv := &mcpServer{d: d}
+
+	call := func(args map[string]any) *mcp.CallToolResult {
+		req := mcp.CallToolRequest{
+			Params: mcp.CallToolParams{
+				Name:      "Timeline",
+				Arguments: args,
+			},
+		}
+		res, err := srv.timeline(ctx, req)
+		require.NoError(t, err)
+		require.NotEmpty(t, res.Content)
+
+		return res
+	}
+	text := func(res *mcp.CallToolResult) string {
+		return res.Content[0].(mcp.TextContent).Text
+	}
+	lines := func(res *mcp.CallToolResult) []string {
+		require.False(t, res.IsError, text(res))
+		return strings.Split(text(res), "\n")
+	}
+
+	// default amount around the current cursor
+	d.C.CursorTx1 = 60
+	got := lines(call(nil))
+	require.Len(t, got, 101)
+	assert.Equal(t, "mach://mach-1/tx-10", got[0])
+	assert.Equal(t, "mach://mach-1/tx-60", got[50])
+	assert.Equal(t, "mach://mach-1/tx-110", got[100])
+
+	// custom amount
+	got = lines(call(map[string]any{"amount": 2}))
+	require.Len(t, got, 5)
+	assert.Equal(t, "mach://mach-1/tx-58", got[0])
+	assert.Equal(t, "mach://mach-1/tx-60", got[2])
+	assert.Equal(t, "mach://mach-1/tx-62", got[4])
+
+	// cursor 0 points to the first transition
+	d.C.CursorTx1 = 0
+	got = lines(call(nil))
+	require.Len(t, got, 51)
+	assert.Equal(t, "mach://mach-1/tx-1", got[0])
+	assert.Equal(t, "mach://mach-1/tx-51", got[50])
+
+	// active filters skip filtered-out transitions
+	d.C = newTimelineClient(120)
+	for i := range d.C.MsgTxs {
+		d.C.MsgTxs[i].Accepted = i%2 == 0
+	}
+	d.C.CursorTx1 = 59
+	mach.Add1(states.DebuggerStates.FilterCanceledTx, nil)
+	d.hFilterClientTxs()
+	got = lines(call(nil))
+	require.Len(t, got, 60)
+	assert.Equal(t, "mach://mach-1/tx-1", got[0])
+	assert.Equal(t, "mach://mach-1/tx-119", got[59])
+	for _, link := range got {
+		n, err := strconv.Atoi(strings.TrimPrefix(link, "mach://mach-1/tx-"))
+		require.NoError(t, err)
+		assert.Equal(t, 1, n%2, link)
+	}
+
+	// invalid amount
+	res := call(map[string]any{"amount": 0})
+	assert.True(t, res.IsError)
+	assert.Contains(t, text(res), "amount")
+
+	// no client
+	srv = &mcpServer{d: &Debugger{Mach: mach}}
+	res = call(nil)
+	assert.True(t, res.IsError)
+	assert.Contains(t, text(res), "no client")
+}
+
 func TestHumanSort(t *testing.T) {
 	data := []string{
 		"_nco-dev-test-210946-00e4ff1",
@@ -707,4 +814,317 @@ func TestThrottleArrow(t *testing.T) {
 	d.lastKeystrokeTime = time.Now().Add(
 		-time.Duration(arrowHoldWindowMs+1) * time.Millisecond)
 	assert.False(t, d.hThrottleArrow(right))
+}
+
+func TestSelectedCtxUrl(t *testing.T) {
+	client := &Client{
+		Client: server.NewClient("connId", &dbg.DbgMsgStruct{
+			ID:          "mach-1",
+			StatesIndex: am.S{"Foo", "Bar"},
+		}),
+	}
+	client.MsgTxs = []*dbg.DbgMsgTx{
+		{ID: "tx-1", Clocks: am.Time{1, 2}},
+		{ID: "tx-2", Clocks: am.Time{3, 4}},
+	}
+	client.CursorTx1 = 2
+	client.SelectedState = "Bar"
+
+	d := &Debugger{C: client}
+	assert.Equal(t, "ctx://mach-1/Bar/4", d.hSelectedCtxUrl())
+
+	// unset cursor falls back to the last transition
+	client.CursorTx1 = 0
+	assert.Equal(t, "ctx://mach-1/Bar/4", d.hSelectedCtxUrl())
+
+	// no state
+	client.SelectedState = ""
+	assert.Empty(t, d.hSelectedCtxUrl())
+}
+
+func TestJsonlCtxOutputPath(t *testing.T) {
+	dir := t.TempDir()
+	out := filepath.Join(dir, jsonlCtxFile)
+	require.NoError(t, os.WriteFile(out, []byte("input"), 0o644))
+
+	d := &Debugger{
+		params: types.Params{
+			OutputDir: dir,
+			JsonlFile: out,
+		},
+	}
+	err := d.hInitJsonlCtx(d.params)
+	require.ErrorContains(t, err, "must differ")
+}
+
+func jsonlOffsets(lines []string) []int64 {
+	offsets := make([]int64, len(lines))
+	var offset int64
+	for i, line := range lines {
+		offsets[i] = offset
+		offset += int64(len(line) + 1)
+	}
+
+	return offsets
+}
+
+func jsonlWithFields(line string, cursor int64, lineIdx int) string {
+	return `{"log_line":` + strconv.Itoa(lineIdx+1) +
+		`,"log_cursor":` + strconv.FormatInt(cursor, 10) + `,` +
+		strings.TrimPrefix(line, "{")
+}
+
+func TestJsonlCtxLineLimit(t *testing.T) {
+	dir := t.TempDir()
+	in := filepath.Join(dir, "in.jsonl")
+	out := filepath.Join(dir, jsonlCtxFile)
+
+	lines := []string{
+		`{"msg":"a","mach_ctx":"ctx://mach-1/Bar/1"}`,
+		`{"msg":"noise"}`,
+		`{"msg":"b","mach_ctx":"ctx://mach-1/Bar/2"}`,
+		`{"msg":"c","mach_ctx":"ctx://mach-1/Bar/3"}`,
+		`{"msg":"d","mach_ctx":"ctx://mach-1/Bar/4"}`,
+	}
+	require.NoError(t, os.WriteFile(in, []byte(strings.Join(lines, "\n")+"\n"),
+		0o644))
+
+	d := &Debugger{
+		params: types.Params{
+			OutputDir:  dir,
+			JsonlFile:  in,
+			JsonlLines: 3,
+		},
+	}
+	require.NoError(t, d.hInitJsonlCtx(d.params))
+	defer func() { _ = d.jsonlCtx.close() }()
+
+	require.NoError(t, d.jsonlCtx.writeChunk(context.Background(), "ctx://mach-1/Bar/2"))
+	got, err := os.ReadFile(out)
+	require.NoError(t, err)
+	offsets := jsonlOffsets(lines)
+	assert.Equal(t, strings.Join([]string{
+		jsonlWithFields(lines[0], offsets[0], 0),
+		jsonlWithFields(lines[2], offsets[2], 2),
+		jsonlWithFields(lines[3], offsets[3], 3),
+	}, "\n")+"\n", string(got))
+}
+
+func TestJsonlCtxInstanceReset(t *testing.T) {
+	dir := t.TempDir()
+	in := filepath.Join(dir, "in.jsonl")
+	out := filepath.Join(dir, jsonlCtxFile)
+
+	lines := []string{
+		`{"msg":"old-1","mach_ctx":"ctx://mach-1/Bar/1"}`,
+		`{"msg":"old-2","mach_ctx":"ctx://mach-1/Bar/2"}`,
+		`{"msg":"other-mach","mach_ctx":"ctx://mach-2/Bar/1"}`,
+	}
+	require.NoError(t, os.WriteFile(in, []byte(strings.Join(lines, "\n")+"\n"),
+		0o644))
+
+	d := &Debugger{
+		params: types.Params{
+			OutputDir: dir,
+			JsonlFile: in,
+		},
+	}
+	require.NoError(t, d.hInitJsonlCtx(d.params))
+	defer func() { _ = d.jsonlCtx.close() }()
+
+	// append a new mach-1 instance, starting from tick 0
+	appended := []string{
+		`{"msg":"new-0","mach_ctx":"ctx://mach-1/Bar/0"}`,
+		`{"msg":"new-1","mach_ctx":"ctx://mach-1/Bar/1"}`,
+	}
+	f, err := os.OpenFile(in, os.O_APPEND|os.O_WRONLY, 0o644)
+	require.NoError(t, err)
+	_, err = f.WriteString(strings.Join(appended, "\n") + "\n")
+	require.NoError(t, err)
+	require.NoError(t, f.Close())
+	lines = append(lines, appended...)
+
+	offsets := jsonlOffsets(lines)
+	require.NoError(t, d.jsonlCtx.writeChunk(context.Background(), "ctx://mach-1/Bar/0"))
+	got, err := os.ReadFile(out)
+	require.NoError(t, err)
+	assert.Equal(t, strings.Join([]string{
+		jsonlWithFields(lines[3], offsets[3], 3),
+		jsonlWithFields(lines[4], offsets[4], 4),
+	}, "\n")+"\n", string(got))
+
+	// refs of other machines survive a reset of mach-1
+	require.NoError(t, d.jsonlCtx.writeChunk(context.Background(), "ctx://mach-2/Bar/1"))
+	got, err = os.ReadFile(out)
+	require.NoError(t, err)
+	assert.Equal(t, jsonlWithFields(lines[2], offsets[2], 2)+"\n", string(got))
+}
+
+func TestJsonlCtxInitializedCutoff(t *testing.T) {
+	dir := t.TempDir()
+	in := filepath.Join(dir, "in.jsonl")
+	out := filepath.Join(dir, jsonlCtxFile)
+
+	lines := []string{
+		`{"msg":"old","mach_ctx":"ctx://mach-1/LaygenStart/1"}`,
+	}
+	require.NoError(t, os.WriteFile(in, []byte(strings.Join(lines, "\n")+"\n"),
+		0o644))
+
+	d := &Debugger{
+		params: types.Params{
+			OutputDir: dir,
+			JsonlFile: in,
+		},
+	}
+	require.NoError(t, d.hInitJsonlCtx(d.params))
+	defer func() { _ = d.jsonlCtx.close() }()
+
+	appended := []string{
+		`{"msg":"initialized","id":"tbot-dev"}`,
+		`{"msg":"new","mach_ctx":"ctx://mach-1/LaygenStart/1"}`,
+	}
+	f, err := os.OpenFile(in, os.O_APPEND|os.O_WRONLY, 0o644)
+	require.NoError(t, err)
+	_, err = f.WriteString(strings.Join(appended, "\n") + "\n")
+	require.NoError(t, err)
+	require.NoError(t, f.Close())
+	lines = append(lines, appended...)
+
+	offsets := jsonlOffsets(lines)
+	require.NoError(t, d.jsonlCtx.writeChunk(context.Background(), "ctx://mach-1/LaygenStart/1"))
+	got, err := os.ReadFile(out)
+	require.NoError(t, err)
+	assert.Equal(t, jsonlWithFields(lines[2], offsets[2], 2)+"\n", string(got))
+}
+
+func TestJsonlCtx(t *testing.T) {
+	dir := t.TempDir()
+	in := filepath.Join(dir, "in.jsonl")
+	out := filepath.Join(dir, jsonlCtxFile)
+
+	lines := []string{
+		`{"msg":"noise"}`,
+		`{"msg":"generic","ctx":"ctx://mach-1/Bar/2"}`,
+		`{"msg":"target-a","mach_ctx":"ctx://mach-1/Bar/2"}`,
+		`{"msg":"continuation"}`,
+		`{"msg":"verbose","mach_ctx":"ctx://mach-1/Bar/2","mach_tx":"mach://mach-1/tx-1?t=5","mach_log":"mach://mach-1?t=5"}`,
+		`{"msg":"other-state","mach_ctx":"ctx://mach-1/Baz/2"}`,
+		`{"msg":"after","mach_ctx":"ctx://mach-1/Bar/4"}`,
+		`{"msg":"other-mach","mach_ctx":"ctx://mach-2/Bar/2"}`,
+		`{"msg":"tx-only","mach_tx":"mach://mach-1/tx-1?t=5"}`,
+	}
+	require.NoError(t, os.WriteFile(in, []byte(strings.Join(lines, "\n")+"\n"),
+		0o644))
+
+	d := &Debugger{
+		params: types.Params{
+			OutputDir: dir,
+			JsonlFile: in,
+		},
+	}
+	require.NoError(t, d.hInitJsonlCtx(d.params))
+	defer func() { _ = d.jsonlCtx.close() }()
+
+	offsets := jsonlOffsets(lines)
+	wantChunk := strings.Join([]string{
+		jsonlWithFields(lines[2], offsets[2], 2),
+		jsonlWithFields(lines[4], offsets[4], 4),
+		jsonlWithFields(lines[6], offsets[6], 6),
+	}, "\n") + "\n"
+	wantBaz := jsonlWithFields(lines[5], offsets[5], 5) + "\n"
+
+	require.NoError(t, d.jsonlCtx.writeChunk(context.Background(), "ctx://mach-1/Bar/2"))
+	got, err := os.ReadFile(out)
+	require.NoError(t, err)
+	assert.Equal(t, wantChunk, string(got))
+
+	// another state only returns lines with that state
+	require.NoError(t, d.jsonlCtx.writeChunk(context.Background(), "ctx://mach-1/Baz/2"))
+	got, err = os.ReadFile(out)
+	require.NoError(t, err)
+	assert.Equal(t, wantBaz, string(got))
+
+	// a missing state at an existing tick is not enough
+	require.NoError(t, d.jsonlCtx.writeChunk(context.Background(), "ctx://mach-1/Nope/2"))
+	got, err = os.ReadFile(out)
+	require.NoError(t, err)
+	assert.Empty(t, got)
+
+	// a missing tick falls back to the closest logged tick for the state
+	require.NoError(t, d.jsonlCtx.writeChunk(context.Background(), "ctx://mach-1/Bar/99"))
+	got, err = os.ReadFile(out)
+	require.NoError(t, err)
+	assert.Equal(t, wantChunk, string(got))
+
+	// state selection without a tick falls back to the latest logged tick
+	require.NoError(t, d.jsonlCtx.writeChunk(context.Background(), "ctx://mach-1/Bar/0"))
+	got, err = os.ReadFile(out)
+	require.NoError(t, err)
+	assert.Equal(t, wantChunk, string(got))
+
+	// no state selection clears the output too
+	require.NoError(t, d.jsonlCtx.writeChunk(context.Background(), "ctx://mach-1/Bar/2"))
+	require.NoError(t, d.jsonlCtx.writeChunk(context.Background(), ""))
+	got, err = os.ReadFile(out)
+	require.NoError(t, err)
+	assert.Empty(t, got)
+
+	// appended lines are picked up without a full rescan
+	f, err := os.OpenFile(in, os.O_APPEND|os.O_WRONLY, 0o644)
+	require.NoError(t, err)
+	appended := `{"msg":"appended","mach_ctx":"ctx://mach-1/Bar/7"}`
+	_, err = f.WriteString(appended + "\n")
+	require.NoError(t, err)
+	require.NoError(t, f.Close())
+
+	require.NoError(t, d.jsonlCtx.writeChunk(context.Background(), "ctx://mach-1/Bar/7"))
+	got, err = os.ReadFile(out)
+	require.NoError(t, err)
+	appendedOffset := offsets[len(offsets)-1] + int64(len(lines[len(lines)-1])+1)
+	assert.Equal(t,
+		wantChunk+jsonlWithFields(appended, appendedOffset, len(lines))+"\n",
+		string(got))
+}
+
+func TestJsonlCtxBinarySearch(t *testing.T) {
+	dir := t.TempDir()
+	in := filepath.Join(dir, "in.jsonl")
+	out := filepath.Join(dir, jsonlCtxFile)
+
+	var lines []string
+	for i := 1; i <= 1000; i++ {
+		lines = append(lines,
+			`{"msg":"tx","mach_ctx":"ctx://mach-1/Bar/`+strconv.Itoa(i)+`"}`,
+			`{"msg":"cont"}`,
+		)
+	}
+	require.NoError(t, os.WriteFile(in, []byte(strings.Join(lines, "\n")+"\n"),
+		0o644))
+
+	d := &Debugger{
+		params: types.Params{
+			OutputDir: dir,
+			JsonlFile: in,
+		},
+	}
+	require.NoError(t, d.hInitJsonlCtx(d.params))
+	defer func() { _ = d.jsonlCtx.close() }()
+
+	require.NoError(t, d.jsonlCtx.writeChunk(context.Background(), "ctx://mach-1/Bar/500"))
+	got, err := os.ReadFile(out)
+	require.NoError(t, err)
+	gotLines := strings.Split(strings.TrimSuffix(string(got), "\n"), "\n")
+	require.Len(t, gotLines, 100)
+	offsets := jsonlOffsets(lines)
+	assert.Equal(t,
+		jsonlWithFields(lines[900], offsets[900], 900),
+		gotLines[0])
+	assert.Contains(t, gotLines[49], `"ctx://mach-1/Bar/500"`)
+	assert.Equal(t,
+		jsonlWithFields(lines[1098], offsets[1098], 1098),
+		gotLines[99])
+	for _, line := range gotLines {
+		assert.Contains(t, line, `"mach_ctx"`)
+	}
 }

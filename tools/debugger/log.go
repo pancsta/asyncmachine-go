@@ -1,13 +1,21 @@
 package debugger
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"math"
+	"os"
+	gopath "path"
+	"path/filepath"
 	"regexp"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gdamore/tcell/v2"
@@ -2344,4 +2352,499 @@ func (u *logReaderUpdate) buildCanceled() error {
 	// TODO log-based fallback?
 
 	return nil
+}
+
+// ///// ///// /////
+
+// ///// JSONL
+
+// ///// ///// /////
+
+const (
+	jsonlCtxFile      = "ctx.jsonl"
+	jsonlDebounce     = time.Second
+	jsonlLinesDefault = 100
+)
+
+var (
+	jsonlMachCtxRe = regexp.MustCompile(
+		`"mach_ctx"\s*:\s*"(ctx://[^/\s"'<>]+/[^/\s"'<>]+/[0-9]+)"`,
+	)
+	jsonlInitializedRe = regexp.MustCompile(`"msg"\s*:\s*"initialized"`)
+)
+
+type jsonlLineRef struct {
+	start int64
+	end   int64
+}
+
+type jsonlCtxRef struct {
+	mach  string
+	state string
+	tick  uint64
+	line  int
+}
+
+// jsonlCtx indexes mach_ctx fields of an external JSONL file and writes the
+// machine lines matching the selected ctx URL.
+type jsonlCtx struct {
+	mx       sync.Mutex
+	file     *os.File
+	outPath  string
+	maxLines int
+	scanned  int64
+	baseLine int
+	lines    []jsonlLineRef
+	// lastTick is the last seen tick per machine, used to detect restarts
+	lastTick map[string]uint64
+	// refs is sorted by mach, tick, state, line
+	refs   []jsonlCtxRef
+	closed bool
+}
+
+func (d *Debugger) hInitJsonlCtx(p types.Params) error {
+	if d.jsonlCtx != nil {
+		_ = d.jsonlCtx.close()
+		d.jsonlCtx = nil
+	}
+
+	f, err := os.Open(p.JsonlFile)
+	if err != nil {
+		return err
+	}
+
+	outPath := gopath.Join(p.OutputDir, jsonlCtxFile)
+
+	inAbs, err := filepath.Abs(p.JsonlFile)
+	if err != nil {
+		_ = f.Close()
+		return err
+	}
+	outAbs, err := filepath.Abs(outPath)
+	if err != nil {
+		_ = f.Close()
+		return err
+	}
+	if inAbs == outAbs {
+		_ = f.Close()
+		return fmt.Errorf("--jsonl and %s must differ", outPath)
+	}
+
+	if err := os.WriteFile(outPath, nil, 0o644); err != nil {
+		_ = f.Close()
+		return err
+	}
+
+	maxLines := p.JsonlLines
+	if maxLines <= 0 {
+		maxLines = jsonlLinesDefault
+	}
+
+	d.jsonlCtx = &jsonlCtx{
+		file:     f,
+		outPath:  outPath,
+		maxLines: maxLines,
+		lastTick: make(map[string]uint64),
+	}
+
+	return nil
+}
+
+func (l *jsonlCtx) close() error {
+	l.mx.Lock()
+	defer l.mx.Unlock()
+
+	if l.closed {
+		return nil
+	}
+	l.closed = true
+
+	return l.file.Close()
+}
+
+// hSelectedCtxUrl returns ctx://<mach>/<state>/<tick> for the current cursor.
+func (d *Debugger) hSelectedCtxUrl() string {
+	c := d.C
+	if c == nil || c.SelectedState == "" || len(c.MsgTxs) == 0 {
+		return ""
+	}
+
+	idx := slices.Index(c.MsgStruct.StatesIndex, c.SelectedState)
+	if idx < 0 {
+		return ""
+	}
+	cursor := c.CursorTx1
+	if cursor < 1 {
+		cursor = len(c.MsgTxs)
+	}
+	if cursor > len(c.MsgTxs) {
+		cursor = len(c.MsgTxs)
+	}
+
+	tx := c.MsgTxs[cursor-1]
+	if idx >= len(tx.Clocks) {
+		return ""
+	}
+
+	return (&am.CtxValue{
+		Id:    c.Id,
+		State: c.SelectedState,
+		Tick:  tx.Clocks[idx],
+	}).Url()
+}
+
+// hScheduleJsonlUpdate debounces narrowing the input file after a selection
+// change. TODO state
+func (d *Debugger) hScheduleJsonlUpdate() {
+	l := d.jsonlCtx
+	if l == nil {
+		return
+	}
+	if d.ctxJsonlCancel != nil {
+		d.ctxJsonlCancel()
+	}
+
+	ctx, cancel := context.WithCancel(d.Mach.Context())
+	d.ctxJsonl = ctx
+	d.ctxJsonlCancel = cancel
+	if ctxUrl := d.hSelectedCtxUrl(); ctxUrl != "" {
+		d.Mach.GoAfter(ctx, jsonlDebounce, func() {
+			if ctx.Err() != nil {
+				return // expired
+			} // TODO AI remove
+			if err := l.writeChunk(ctx, ctxUrl); err != nil && ctx.Err() == nil {
+				d.Mach.AddErr(err, nil)
+			}
+		})
+	}
+}
+
+func (l *jsonlCtx) writeChunk(ctx context.Context, ctxUrl string) error {
+	l.mx.Lock()
+	defer l.mx.Unlock()
+
+	if l.closed {
+		return nil
+	}
+	if err := l.scanLocked(); err != nil {
+		return err
+	}
+	if ctx.Err() != nil {
+		return nil // expired
+	}
+
+	var data []byte
+	if addr, err := types.ParseMachUrl(ctxUrl); err == nil && addr.IsCtx {
+		data = l.linesLocked(addr.MachId, addr.State, addr.StateTick)
+	}
+
+	return os.WriteFile(l.outPath, data, 0o644)
+}
+
+// scanLocked indexes complete lines appended since the last scan.
+func (l *jsonlCtx) scanLocked() error {
+	fi, err := l.file.Stat()
+	if err != nil {
+		return err
+	}
+	size := fi.Size()
+	if size == l.scanned {
+		return nil
+	}
+	if size < l.scanned {
+		// truncated or rotated
+		l.scanned = 0
+		l.baseLine = 0
+		l.lines = nil
+		l.lastTick = make(map[string]uint64)
+		l.refs = nil
+	}
+
+	section := io.NewSectionReader(l.file, l.scanned, size-l.scanned)
+	reader := bufio.NewReaderSize(section, 64*1024)
+	offset := l.scanned
+	indexed := false
+
+	for {
+		raw, _ := reader.ReadBytes('\n')
+		if len(raw) == 0 {
+			break
+		}
+		// leave partial trailing lines for the next scan
+		if raw[len(raw)-1] != '\n' {
+			break
+		}
+
+		start := offset
+		end := start + int64(len(raw))
+		offset = end
+		line := len(l.lines)
+		l.lines = append(l.lines, jsonlLineRef{start: start, end: end})
+
+		// hard instance cutoff
+		if jsonlInitializedRe.Match(raw) {
+			l.baseLine = line
+			l.lastTick = make(map[string]uint64)
+			l.refs = slices.DeleteFunc(l.refs,
+				func(r jsonlCtxRef) bool { return r.line < l.baseLine })
+		}
+
+		// check for "mach_ctx" before the regexp
+		if !bytes.Contains(raw, []byte(`"mach_ctx"`)) {
+			continue
+		}
+
+		refs := parseCtxRefs(string(raw), line)
+		if len(refs) > 0 {
+			for _, ref := range refs {
+				if last, ok := l.lastTick[ref.mach]; ok && ref.tick < last {
+					// new machine instance, discard previous matches
+					l.refs = slices.DeleteFunc(l.refs,
+						func(r jsonlCtxRef) bool { return r.mach == ref.mach })
+					delete(l.lastTick, ref.mach)
+				}
+				if ref.tick > l.lastTick[ref.mach] {
+					l.lastTick[ref.mach] = ref.tick
+				}
+			}
+			l.refs = append(l.refs, refs...)
+			indexed = true
+		}
+	}
+	l.scanned = offset
+
+	if indexed {
+		sort.Slice(l.refs, func(i, j int) bool {
+			a, b := l.refs[i], l.refs[j]
+			if a.mach != b.mach {
+				return a.mach < b.mach
+			}
+			if a.tick != b.tick {
+				return a.tick < b.tick
+			}
+			if a.state != b.state {
+				return a.state < b.state
+			}
+			return a.line < b.line
+		})
+	}
+
+	return nil
+}
+
+func parseCtxRefs(line string, lineIdx int) []jsonlCtxRef {
+	matches := jsonlMachCtxRe.FindAllStringSubmatch(line, -1)
+	if len(matches) == 0 {
+		return nil
+	}
+
+	refs := make([]jsonlCtxRef, 0, len(matches))
+	seen := make(map[string]struct{}, len(matches))
+	for _, match := range matches {
+		u := match[1]
+		if _, ok := seen[u]; ok {
+			continue
+		}
+		seen[u] = struct{}{}
+
+		addr, err := types.ParseMachUrl(u)
+		if err != nil || !addr.IsCtx {
+			continue
+		}
+		refs = append(refs, jsonlCtxRef{
+			mach:  addr.MachId,
+			state: addr.State,
+			tick:  addr.StateTick,
+			line:  lineIdx,
+		})
+	}
+
+	return refs
+}
+
+// linesLocked returns a window of mach_ctx lines around the selected tick.
+func (l *jsonlCtx) linesLocked(mach, state string, tick uint64) []byte {
+	if !l.hasStateAtTickLocked(mach, state, tick) {
+		tick = l.closestStateTickLocked(mach, state, tick)
+	}
+
+	lo, hi := l.searchTickLocked(mach, tick)
+	anchorLine := -1
+	for _, ref := range l.refs[lo:hi] {
+		if ref.state == state {
+			anchorLine = ref.line
+			break
+		}
+	}
+	if anchorLine < 0 {
+		return nil
+	}
+
+	lines := make([]int, 0, len(l.refs))
+	seen := make(map[int]struct{}, len(l.refs))
+	for _, ref := range l.refs {
+		if ref.mach != mach || ref.state != state {
+			continue
+		}
+		if _, ok := seen[ref.line]; ok {
+			continue
+		}
+		seen[ref.line] = struct{}{}
+		lines = append(lines, ref.line)
+	}
+	sort.Ints(lines)
+
+	anchorIdx := sort.SearchInts(lines, anchorLine)
+	if anchorIdx >= len(lines) || lines[anchorIdx] != anchorLine {
+		return nil
+	}
+
+	n := l.maxLines
+	if n <= 0 || n > len(lines) {
+		n = len(lines)
+	}
+	before := (n - 1) / 2
+	start := anchorIdx - before
+	if start < 0 {
+		start = 0
+	}
+	if start+n > len(lines) {
+		start = len(lines) - n
+	}
+
+	return l.readLinesLocked(lines[start : start+n])
+}
+
+// hasStateAtTickLocked reports whether the state has a ref at the tick.
+func (l *jsonlCtx) hasStateAtTickLocked(mach, state string, tick uint64) bool {
+	lo, hi := l.searchTickLocked(mach, tick)
+	for _, ref := range l.refs[lo:hi] {
+		if ref.state == state {
+			return true
+		}
+	}
+
+	return false
+}
+
+// closestStateTickLocked returns the closest logged tick for a state. Without
+// a tick context, it returns the latest one.
+func (l *jsonlCtx) closestStateTickLocked(
+	mach, state string, tick uint64,
+) uint64 {
+	var best uint64
+	var bestDiff uint64
+	for _, ref := range l.refs {
+		if ref.mach != mach || ref.state != state {
+			continue
+		}
+		if tick == 0 {
+			if ref.tick > best {
+				best = ref.tick
+			}
+			continue
+		}
+
+		var diff uint64
+		if ref.tick > tick {
+			diff = ref.tick - tick
+		} else {
+			diff = tick - ref.tick
+		}
+		if best == 0 || diff < bestDiff || (diff == bestDiff && ref.tick < best) {
+			best = ref.tick
+			bestDiff = diff
+		}
+	}
+
+	return best
+}
+
+// searchTickLocked returns the ref range for one (mach, tick).
+func (l *jsonlCtx) searchTickLocked(mach string, tick uint64) (int, int) {
+	lo := sort.Search(len(l.refs), func(i int) bool {
+		r := l.refs[i]
+		if r.mach != mach {
+			return r.mach > mach
+		}
+		return r.tick >= tick
+	})
+	hi := sort.Search(len(l.refs)-lo, func(i int) bool {
+		r := l.refs[lo+i]
+		if r.mach != mach {
+			return true
+		}
+		return r.tick > tick
+	}) + lo
+
+	return lo, hi
+}
+
+func (l *jsonlCtx) readLinesLocked(lines []int) []byte {
+	var buf bytes.Buffer
+	var line []byte
+
+	for _, lineIdx := range lines {
+		if lineIdx < 0 || lineIdx >= len(l.lines) {
+			continue
+		}
+		ref := l.lines[lineIdx]
+		size := ref.end - ref.start
+		if size <= 0 {
+			continue
+		}
+		if cap(line) < int(size) {
+			line = make([]byte, size)
+		}
+		line = line[:size]
+
+		n, err := l.file.ReadAt(line, ref.start)
+		if err != nil && err != io.EOF {
+			break
+		}
+		if n == 0 {
+			continue
+		}
+
+		raw := line[:n]
+		trailingNL := raw[len(raw)-1] == '\n'
+		if trailingNL {
+			raw = raw[:len(raw)-1]
+		}
+		raw = addLogLine(raw, ref.start, lineIdx+1)
+		buf.Write(raw)
+		if trailingNL || len(raw) > 0 {
+			buf.WriteByte('\n')
+		}
+	}
+
+	return buf.Bytes()
+}
+
+// addLogLine prepends log_line and log_cursor into a JSON object line.
+// Non-object lines are returned unchanged.
+func addLogLine(line []byte, cursor int64, lineNo int) []byte {
+	trimmed := bytes.TrimRight(line, " \t\r")
+	lead := len(trimmed) - len(bytes.TrimLeft(trimmed, " \t"))
+	if lead >= len(trimmed) || trimmed[lead] != '{' ||
+		trimmed[len(trimmed)-1] != '}' {
+
+		return line
+	}
+
+	closeIdx := len(trimmed) - 1
+	body := bytes.TrimSpace(trimmed[lead+1 : closeIdx])
+	field := []byte(`"log_line":` + strconv.Itoa(lineNo) +
+		`,"log_cursor":` + strconv.FormatInt(cursor, 10))
+
+	out := make([]byte, 0, len(line)+len(field)+1)
+	out = append(out, trimmed[:lead+1]...)
+	out = append(out, field...)
+	if len(body) > 0 {
+		out = append(out, ',')
+	}
+	out = append(out, trimmed[lead+1:]...)
+	out = append(out, line[len(trimmed):]...)
+
+	return out
 }

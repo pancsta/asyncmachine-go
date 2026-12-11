@@ -277,6 +277,7 @@ func (d *Debugger) StateNameSelectedState(e *am.Event) {
 	d.hUpdateStatusBar()
 	d.hUpdateTraces(ctx)
 	d.hDraw()
+	d.hScheduleJsonlUpdate()
 
 	// diagrams
 	d.Mach.GoAfter(ctx, time.Second, func() {
@@ -308,6 +309,7 @@ func (d *Debugger) StateNameSelectedEnd(e *am.Event) {
 	d.hUpdateStatusBar()
 	d.hUpdateTraces(d.Mach.Context())
 	d.hDraw()
+	d.hScheduleJsonlUpdate()
 }
 
 var _ = ss.Playing
@@ -1221,6 +1223,7 @@ func (d *Debugger) ClientSelectedState(e *am.Event) {
 
 	d.hUpdateBorderColor()
 	d.hUpdateAddressBar()
+	d.hScheduleJsonlUpdate()
 	d.hDraw()
 }
 

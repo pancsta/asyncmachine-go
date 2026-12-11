@@ -41,6 +41,7 @@ const (
 	maxClients      = 5000
 	timeFormat      = "15:04:05.000000000"
 	fastJumpAmount  = 50
+	timelineAmount  = 50
 	arrowThrottleMs = 200
 	// arrowHoldWindowMs is the max gap between arrow key repeats which still
 	// counts as holding the key.
@@ -420,6 +421,18 @@ func newMcpServer(d *Debugger) (*mcpServer, error) {
 			"Get a YAML of the serialized machine state",
 		),
 	)
+	timeline := mcp.NewTool(
+		"Timeline",
+		mcp.WithDescription(
+			"Get filtered transitions around the cursor, one mach:// link per line",
+		),
+		mcp.WithNumber(
+			"amount",
+			mcp.Description(
+				"Transitions to return before and after the cursor (default: 50)"),
+			mcp.DefaultNumber(timelineAmount),
+		),
+	)
 
 	// methods
 
@@ -446,6 +459,7 @@ func newMcpServer(d *Debugger) (*mcpServer, error) {
 	srv.Mcp.AddTool(netGraph, srvDbg.netGraph)
 	srv.Mcp.AddTool(txSteps, srvDbg.txSteps)
 	srv.Mcp.AddTool(serializedMach, srvDbg.serializedMach)
+	srv.Mcp.AddTool(timeline, srvDbg.timeline)
 	srv.Mcp.AddTool(goToMachAddr, srvDbg.goToMachAddr)
 	srv.Mcp.AddTool(keystroke, srvDbg.pressKey)
 	srv.Mcp.AddTool(pressKey, srvDbg.pressKey)
@@ -470,6 +484,26 @@ func (m *mcpServer) goToMachAddr(
 	m.d.GoToMachAddress(machUrl, false, false)
 
 	return mcp.NewToolResultText("ok"), nil
+}
+
+func (m *mcpServer) timeline(
+	ctx context.Context, req mcp.CallToolRequest,
+) (*mcp.CallToolResult, error) {
+	amount := req.GetInt("amount", timelineAmount)
+
+	var links []string
+	var err error
+	ok := m.d.Mach.Eval("Timeline", func() {
+		links, err = m.d.hTimelineLinks(amount)
+	}, ctx)
+	if !ok {
+		return mcp.NewToolResultError(am.ErrEvalTimeout.Error()), nil
+	}
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+
+	return mcp.NewToolResultText(strings.Join(links, "\n")), nil
 }
 
 func (m *mcpServer) textReader(
