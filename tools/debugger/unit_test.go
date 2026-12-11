@@ -1128,3 +1128,101 @@ func TestJsonlCtxBinarySearch(t *testing.T) {
 		assert.Contains(t, line, `"mach_ctx"`)
 	}
 }
+
+func TestMatrixRelations(t *testing.T) {
+	schema := am.Schema{
+		"A": {Add: am.S{"B"}},
+		"B": {},
+	}
+	index := am.S{"A", "B"}
+	c := &Client{Client: server.NewClient("conn", &dbg.DbgMsgStruct{
+		ID:          "mach-1",
+		StatesIndex: index,
+		States:      schema,
+	})}
+	d := &Debugger{C: c, matrix: cview.NewTable()}
+	d.hUpdateMatrixRelations()
+
+	// header and footer are empty
+	assert.Equal(t, "   ", d.matrix.GetCell(0, 0).GetText())
+	assert.Equal(t, "   ", d.matrix.GetCell(1, 0).GetText())
+	assert.Equal(t, "   ", d.matrix.GetCell(6, 0).GetText())
+	assert.Equal(t, "   ", d.matrix.GetCell(7, 0).GetText())
+
+	// separators
+	assert.Equal(t, "---", d.matrix.GetCell(2, 0).GetText())
+	assert.Equal(t, "---", d.matrix.GetCell(5, 0).GetText())
+
+	// A -> B
+	assert.Equal(t, matrixCellVal(strconv.Itoa(int(am.RelationAdd))),
+		d.matrix.GetCell(3, 1).GetText())
+	// no B -> A relation
+	assert.Equal(t, matrixCellVal("0"), d.matrix.GetCell(4, 0).GetText())
+}
+
+func TestMatrixTransition(t *testing.T) {
+	schema := am.Schema{"A": {}, "B": {}}
+	index := am.S{"A", "B"}
+	c := &Client{Client: server.NewClient("conn", &dbg.DbgMsgStruct{
+		ID:          "mach-1",
+		StatesIndex: index,
+		States:      schema,
+	})}
+	c.MsgTxs = []*dbg.DbgMsgTx{{
+		Clocks: am.Time{1, 2},
+		Steps: []*am.Step{{
+			Type:         am.StepSet,
+			FromStateIdx: 0,
+			ToStateIdx:   1,
+		}},
+		CalledStatesIdxs: []int{1},
+	}}
+	c.MsgTxsParsed = []*types.MsgTxParsed{{TimeSum: 3}}
+	c.CursorTx1 = 1
+
+	d := &Debugger{
+		Mach:   am.New(nil, states.DebuggerSchema, nil),
+		C:      c,
+		matrix: cview.NewTable(),
+	}
+	oldTheme := theme
+	theme, _ = mapToTheme(themeDark, true)
+	defer func() { theme = oldTheme }()
+	d.hUpdateMatrixRelations()
+
+	// currently set and called
+	assert.Equal(t, matrixCellVal("0"), d.matrix.GetCell(0, 0).GetText())
+	assert.Equal(t, matrixCellVal("0"), d.matrix.GetCell(0, 1).GetText())
+	assert.Equal(t, matrixCellVal("0"), d.matrix.GetCell(1, 0).GetText())
+	assert.Equal(t, matrixCellVal("1"), d.matrix.GetCell(1, 1).GetText())
+	assert.Equal(t, tcell.GetColor(theme.Grey), d.matrix.GetCell(0, 0).Color)
+	assert.Equal(t, tcell.GetColor(theme.Grey), d.matrix.GetCell(1, 0).Color)
+
+	// separators
+	assert.Equal(t, "---", d.matrix.GetCell(2, 0).GetText())
+	assert.Equal(t, "---", d.matrix.GetCell(5, 0).GetText())
+
+	// A -> B step
+	assert.Equal(t, matrixCellVal(strconv.Itoa(int(am.StepSet))),
+		d.matrix.GetCell(4, 0).GetText())
+
+	// ticks and active after
+	assert.Equal(t, matrixCellVal("1"), d.matrix.GetCell(6, 0).GetText())
+	assert.Equal(t, matrixCellVal("2"), d.matrix.GetCell(6, 1).GetText())
+	assert.Equal(t, matrixCellVal("1"), d.matrix.GetCell(7, 0).GetText())
+	assert.Equal(t, matrixCellVal("0"), d.matrix.GetCell(7, 1).GetText())
+	assert.Equal(t, tcell.GetColor(theme.Grey), d.matrix.GetCell(7, 1).Color)
+
+	// group subset: clocks must be mapped using the full state index
+	c.MsgSchemaParsed = &types.MsgSchemaParsed{
+		Groups:      map[string]am.S{"grp": {"B"}},
+		GroupsOrder: []string{"grp"},
+	}
+	c.SelectedGroup = "grp"
+	d.hUpdateMatrixRelations()
+	assert.Equal(t, matrixCellVal("0"), d.matrix.GetCell(0, 0).GetText())
+	assert.Equal(t, matrixCellVal("1"), d.matrix.GetCell(1, 0).GetText())
+	assert.Equal(t, "---", d.matrix.GetCell(2, 0).GetText())
+	assert.Equal(t, matrixCellVal("2"), d.matrix.GetCell(5, 0).GetText())
+	assert.Equal(t, "---", d.matrix.GetCell(4, 0).GetText())
+}

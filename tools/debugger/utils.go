@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"unicode"
 
-	"github.com/gdamore/tcell/v2"
 	"github.com/pancsta/cview"
 
 	"github.com/pancsta/asyncmachine-go/pkg/rpc/states"
@@ -96,18 +95,6 @@ func matrixCellVal(strVal string) string {
 		strVal = " " + strVal
 	}
 	return strVal
-}
-
-func matrixEmptyRow(d *Debugger, row, colsCount, highlightIndex int) {
-	// empty row
-	for ii := 0; ii < colsCount; ii++ {
-		d.matrix.SetCellSimple(row, ii, "   ")
-		if ii == highlightIndex {
-			d.matrix.GetCell(row, ii).SetBackgroundColor(
-				tcell.GetColor(theme.Highlight3),
-			)
-		}
-	}
 }
 
 // findFirstDiff returns the index of the first differing character between two

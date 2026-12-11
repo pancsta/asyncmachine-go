@@ -768,14 +768,20 @@ func (d *Debugger) hInitHelpDialog() *cview.Flex {
 	
 		[::b]### [::u]transition matrix legend[::-]
 		[::b]underline[::-]    called state
-		[::b]1st row[::-]      called states
+		[::b]1st row[::-]      states active before
 		             col == state index
-		[::b]2nd row[::-]      state tick changes
+		[::b]2nd row[::-]      called states
 		             col == state index
-		[::b]>=3 row[::-]      state relations
+		[::b]---[::-]          separator
+		[::b]middle rows[::-]  transition steps
 		             cartesian product
 		             col == source state index
 		             row == target state index
+		[::b]2nd last row[::-] state tick changes
+		             col == state index
+		[::b]last row[::-]     states active after
+		             col == state index
+		[::b]no tx[::-]        schema relations matrix
 	
 		[::b]### [::u]dashboard keystrokes[::-]
 		[::b]alt arrow[::-]    navigate to tiles

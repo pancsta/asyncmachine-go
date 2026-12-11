@@ -2554,127 +2554,204 @@ func (d *Debugger) hUpdateMatrix() {
 
 func (d *Debugger) hUpdateMatrixRelations() {
 	// TODO optimize: re-use existing cells or gen txt
-	// TODO switch to rel matrix from helpers
 	d.matrix.Clear()
 	d.matrix.SetTitle(" Matrix ")
 
 	c := d.C
-	if c == nil || d.C.CursorTx1 == 0 {
+	if c == nil {
 		return
 	}
 
 	index := d.hGroupStates(c)
-	tx := d.hCurrentTx()
-	if tx == nil {
+	if len(index) == 0 {
 		return
 	}
-	prevTx := d.hPrevTx()
-	steps := tx.Steps
-	calledStates := tx.CalledStateNames(c.MsgStruct.StatesIndex)
 
-	highlightIndex := -1
+	tx := d.hCurrentTx()
+	var (
+		matrix [][]int
+		called am.S
+		err    error
+	)
 
-	// TODO use pkg/x/helpers
-	// called states
-	var called []int
-	for i, name := range index {
-
-		v := "0"
-		if slices.Contains(calledStates, name) {
-			v = "1"
-			called = append(called, i)
+	if tx == nil {
+		matrix, err = amhelp.RelationsMatrixSchema(c.MsgStruct.States, index)
+		if err != nil {
+			return
 		}
-		d.matrix.SetCellSimple(0, i, matrixCellVal(v))
+		d.matrix.SetTitle(" Relations ")
+	} else {
+		prevTx := d.hPrevTx()
+		fullIndex := c.MsgStruct.StatesIndex
 
-		// mark called states
-		if slices.Contains(calledStates, name) {
-			d.matrix.GetCell(0, i).SetAttributes(tcell.AttrBold | tcell.AttrUnderline)
+		timeBefore := make(am.Time, len(index))
+		timeAfter := make(am.Time, len(index))
+		for i, name := range index {
+			if prevTx != nil {
+				timeBefore[i] = prevTx.Clock(fullIndex, name)
+			}
+			timeAfter[i] = tx.Clock(fullIndex, name)
 		}
 
-		// mark selected state
-		if d.C.SelectedState == name {
-			d.matrix.GetCell(0, i).SetBackgroundColor(
-				tcell.GetColor(theme.Highlight3),
-			)
-			highlightIndex = i
+		steps := make([]*am.Step, 0, len(tx.Steps))
+		for _, step := range tx.Steps {
+			if step == nil {
+				continue
+			}
+			stepCopy := *step
+			stepCopy.FromState = step.GetFromState(fullIndex)
+			stepCopy.ToState = step.GetToState(fullIndex)
+			stepCopy.FromStateIdx = -1
+			stepCopy.ToStateIdx = -1
+			steps = append(steps, &stepCopy)
+		}
+
+		fakeTx := &am.Transition{
+			TimeBefore: timeBefore,
+			TimeAfter:  timeAfter,
+			Steps:      steps,
+		}
+		var fakePrev *am.Transition
+		if prevTx != nil {
+			fakePrev = &am.Transition{TimeAfter: timeBefore}
+		}
+
+		called = tx.CalledStateNames(fullIndex)
+		matrix, err = amhelp.TransitionMatrix(
+			fakeTx, fakePrev, index, called)
+		if err != nil {
+			return
 		}
 	}
-	matrixEmptyRow(d, 1, len(index), highlightIndex)
 
-	// ticks
+	shiftRow := 2
+	size := len(index)
+	tickRow := shiftRow + size
+	afterRow := tickRow + 1
+
+	sepRow1 := shiftRow
+	middleRow1 := sepRow1 + 1
+	sepRow2 := middleRow1 + size
+	footerRow := sepRow2 + 1
+
 	sum := 0
-	for i, name := range index {
-
-		var pTick uint64
-		if prevTx != nil {
-			pTick = prevTx.Clock(index, name)
-		}
-		tick := tx.Clock(index, name)
-
-		v := tick - pTick
-		sum += int(v)
-		d.matrix.SetCellSimple(2, i, matrixCellVal(strconv.Itoa(int(v))))
-		cell := d.matrix.GetCell(2, i)
-
-		if v == 0 {
-			cell.SetTextColor(tcell.GetColor(theme.Grey))
+	renderCell := func(renderRow, helperRow, col, v int) {
+		if v == -1 {
+			d.matrix.SetCellSimple(renderRow, col, "   ")
+			return
 		}
 
-		// mark called states
-		if slices.Contains(called, i) {
-			cell.SetAttributes(
-				tcell.AttrBold | tcell.AttrUnderline,
-			)
-		}
+		d.matrix.SetCellSimple(renderRow, col,
+			matrixCellVal(strconv.Itoa(v)))
+		cell := d.matrix.GetCell(renderRow, col)
 
-		// mark selected state
-		if d.C.SelectedState == name {
+		isCalled := slices.Contains(called, index[col])
+		isSelected := c.SelectedState == index[col]
+
+		// selected state column
+		if isSelected {
 			cell.SetBackgroundColor(tcell.GetColor(theme.Highlight3))
 		}
-	}
-	matrixEmptyRow(d, 3, len(index), highlightIndex)
 
-	// steps
-	for iRow, target := range index {
-		for iCol, source := range index {
-			v := 0
+		switch {
+		// currently set
+		case helperRow == 0:
+			if v == 0 {
+				cell.SetTextColor(tcell.GetColor(theme.Grey))
+			} else {
+				cell.SetAttributes(tcell.AttrBold)
+			}
 
-			for _, step := range steps {
+		// called
+		case helperRow == 1:
+			if v == 0 {
+				cell.SetTextColor(tcell.GetColor(theme.Grey))
+			}
+			if isCalled {
+				cell.SetAttributes(
+					tcell.AttrBold | tcell.AttrUnderline)
+			}
 
-				// TODO style just the cells
-				if step.GetFromState(c.MsgStruct.StatesIndex) == source &&
-					((step.ToStateIdx == -1 && source == target) ||
-						step.GetToState(c.MsgStruct.StatesIndex) == target) {
-					v += int(step.Type)
-				}
+		// steps / relations
+		case helperRow >= shiftRow && helperRow < tickRow:
+			target := index[helperRow-shiftRow]
+			if c.SelectedState == target {
+				cell.SetBackgroundColor(tcell.GetColor(theme.Highlight3))
+			}
+			if v == 0 {
+				cell.SetTextColor(tcell.GetColor(theme.Grey))
+				return
+			}
+			if isCalled || slices.Contains(called, target) {
+				cell.SetAttributes(
+					tcell.AttrBold | tcell.AttrUnderline)
+			} else {
+				cell.SetAttributes(tcell.AttrBold)
+			}
 
-				strVal := strconv.Itoa(v)
-				strVal = matrixCellVal(strVal)
-				d.matrix.SetCellSimple(iRow+4, iCol, strVal)
-				cell := d.matrix.GetCell(iRow+4, iCol)
+		// tick changes
+		case helperRow == tickRow:
+			sum += v
+			if v == 0 {
+				cell.SetTextColor(tcell.GetColor(theme.Grey))
+			}
+			if isCalled {
+				cell.SetAttributes(
+					tcell.AttrBold | tcell.AttrUnderline)
+			}
 
-				// mark selected state
-				if d.C.SelectedState == target || d.C.SelectedState == source {
-					cell.SetBackgroundColor(tcell.GetColor(theme.Highlight3))
-				}
-
-				if v == 0 {
-					cell.SetTextColor(tcell.GetColor(theme.Grey))
-					continue
-				}
-
-				// mark called states
-				if slices.Contains(called, iRow) || slices.Contains(called, iCol) {
-					cell.SetAttributes(tcell.AttrBold | tcell.AttrUnderline)
-				} else {
-					cell.SetAttributes(tcell.AttrBold)
-				}
+		// active after
+		case helperRow == afterRow:
+			if v == 0 {
+				cell.SetTextColor(tcell.GetColor(theme.Grey))
+			} else {
+				cell.SetAttributes(tcell.AttrBold)
 			}
 		}
 	}
 
+	renderSeparator := func(row int) {
+		for col := range index {
+			d.matrix.SetCellSimple(row, col, "---")
+			cell := d.matrix.GetCell(row, col)
+			cell.SetTextColor(tcell.GetColor(theme.Grey))
+			cell.SetSelectable(false)
+		}
+	}
+
+	// header
+	for row := range shiftRow {
+		for col, v := range matrix[row] {
+			renderCell(row, row, col, v)
+		}
+	}
+
+	// header separator
+	renderSeparator(sepRow1)
+
+	// middle rows
+	for helperRow := shiftRow; helperRow < tickRow; helperRow++ {
+		for col, v := range matrix[helperRow] {
+			renderCell(helperRow+1, helperRow, col, v)
+		}
+	}
+
+	// footer separator
+	renderSeparator(sepRow2)
+
+	// footer
+	for helperRow := tickRow; helperRow <= afterRow; helperRow++ {
+		for col, v := range matrix[helperRow] {
+			renderCell(footerRow+helperRow-tickRow, helperRow, col, v)
+		}
+	}
+
+	if tx == nil {
+		return
+	}
+
 	title := " Matrix:" + strconv.Itoa(sum) + " "
-	if c.CursorTx1 > 0 {
+	if c.CursorTx1 > 0 && c.CursorTx1-1 < len(c.MsgTxsParsed) {
 		t := strconv.Itoa(int(c.MsgTxsParsed[c.CursorTx1-1].TimeSum))
 		title += "Time:t" + t + " "
 	}
