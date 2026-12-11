@@ -2421,3 +2421,144 @@ func ChanToCtx(ch <-chan struct{}) context.Context {
 	}()
 	return ctx
 }
+
+// Matrix row offsets. The header and footer rows are shared by the relation and
+// transition matrices.
+const (
+	matrixShiftRow   = 2
+	matrixAppendRows = 2
+)
+
+// RelationsMatrix returns a matrix of state relations for the given machine.
+func RelationsMatrix(mach *am.Machine) ([][]int, error) {
+	if mach == nil {
+		return nil, errors.New("no machine provided")
+	}
+
+	return RelationsMatrixSchema(mach.Schema(), mach.StateNames())
+}
+
+// RelationsMatrixSchema returns a matrix of state relations for the given
+// schema and state order.
+func RelationsMatrixSchema(schema am.Schema, index am.S) ([][]int, error) {
+	size := len(index)
+	matrix := make([][]int, matrixShiftRow+size+matrixAppendRows)
+	for i := range matrix {
+		matrix[i] = make([]int, size)
+	}
+
+	// mark header and footer rows
+	for i := range matrixShiftRow {
+		for j := range matrix[i] {
+			matrix[i][j] = -1
+		}
+	}
+	for i := matrixShiftRow + size; i < len(matrix); i++ {
+		for j := range matrix[i] {
+			matrix[i][j] = -1
+		}
+	}
+
+	for i, from := range index {
+		state, ok := schema[from]
+		if !ok {
+			return nil, nofmt.Errorf("%w: %s", am.ErrStateUnknown, from)
+		}
+
+		for j, to := range index {
+			row := matrix[i+matrixShiftRow]
+			if slices.Contains(state.Add, to) {
+				row[j] += int(am.RelationAdd)
+			}
+			if slices.Contains(state.Require, to) {
+				row[j] += int(am.RelationRequire)
+			}
+			if slices.Contains(state.Remove, to) {
+				row[j] += int(am.RelationRemove)
+			}
+			if slices.Contains(state.After, to) {
+				row[j] += int(am.RelationAfter)
+			}
+		}
+	}
+
+	return matrix, nil
+}
+
+// TransitionMatrix returns a matrix of transition data for the given states
+// index. Called states can be passed optionally; otherwise they are read from
+// the transition.
+func TransitionMatrix(
+	tx, prevTx *am.Transition, index am.S, calledOpt ...am.S,
+) ([][]int, error) {
+	if tx == nil {
+		return nil, errors.New("no transition provided")
+	}
+
+	size := len(index)
+	matrix := make([][]int, matrixShiftRow+size+matrixAppendRows)
+	for i := range matrix {
+		matrix[i] = make([]int, size)
+	}
+
+	// row 0: currently set
+	for i := range index {
+		if i < len(tx.TimeBefore) && am.IsActiveTick(tx.TimeBefore[i]) {
+			matrix[0][i] = 1
+		}
+	}
+
+	// row 1: called states
+	var called am.S
+	if len(calledOpt) > 0 {
+		called = calledOpt[0]
+	} else if tx.Mutation != nil && tx.MachApi != nil {
+		called = tx.CalledStates()
+	}
+	for i, name := range index {
+		if slices.Contains(called, name) {
+			matrix[1][i] = 1
+		}
+	}
+
+	// steps
+	for iRow, target := range index {
+		row := matrix[matrixShiftRow+iRow]
+		for iCol, source := range index {
+			for _, step := range tx.Steps {
+				if step == nil {
+					continue
+				}
+				from := step.GetFromState(index)
+				to := step.GetToState(index)
+				if from == source &&
+					((to == "" && source == target) || to == target) {
+					row[iCol] += int(step.Type)
+				}
+			}
+		}
+	}
+
+	// ticks
+	row := matrixShiftRow + size
+	for i := range index {
+		var prevTick, tick uint64
+		if prevTx != nil && i < len(prevTx.TimeAfter) {
+			prevTick = prevTx.TimeAfter[i]
+		}
+		if i < len(tx.TimeAfter) {
+			tick = tx.TimeAfter[i]
+		}
+		matrix[row][i] = int(tick - prevTick)
+	}
+
+	// active after
+	row++
+	for i := range index {
+		if i < len(tx.TimeAfter) && am.IsActiveTick(tx.TimeAfter[i]) {
+			matrix[row][i] = 1
+		}
+	}
+
+	return matrix, nil
+}

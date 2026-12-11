@@ -271,3 +271,84 @@ func TestMachGroupFilterFilter(t *testing.T) {
 		assert.Equal(t, "m2", got[0].Id())
 	})
 }
+
+func TestRelationsMatrix(t *testing.T) {
+	schema := am.Schema{
+		"A": {Add: am.S{"B"}},
+		"B": {Require: am.S{"A"}},
+		"C": {Remove: am.S{"B"}},
+	}
+
+	matrix, err := amhelp.RelationsMatrixSchema(
+		schema, am.S{"A", "B", "C"})
+	assert.NoError(t, err)
+	assert.Len(t, matrix, 2+3+2)
+	for _, row := range matrix {
+		assert.Len(t, row, 3)
+	}
+
+	// header and footer rows are marked
+	assert.Equal(t, -1, matrix[0][0])
+	assert.Equal(t, -1, matrix[1][0])
+	assert.Equal(t, -1, matrix[5][0])
+	assert.Equal(t, -1, matrix[6][0])
+
+	// relations
+	assert.Equal(t, int(am.RelationAdd), matrix[2+0][1])
+	assert.Equal(t, int(am.RelationRequire), matrix[2+1][0])
+	assert.Equal(t, int(am.RelationRemove), matrix[2+2][1])
+
+	// machine wrapper
+	mach := am.New(context.Background(), schema, nil)
+	defer mach.Dispose()
+	matrix, err = amhelp.RelationsMatrix(mach)
+	assert.NoError(t, err)
+	assert.Len(t, matrix, 2+len(mach.StateNames())+2)
+}
+
+func TestTransitionMatrix(t *testing.T) {
+	index := am.S{"A", "B", "C"}
+	tx := &am.Transition{
+		TimeBefore: am.Time{1, 0, 0},
+		TimeAfter:  am.Time{1, 2, 0},
+		Steps: []*am.Step{
+			{
+				Type:         am.StepSet,
+				FromStateIdx: 0,
+				ToStateIdx:   1,
+			},
+		},
+	}
+
+	matrix, err := amhelp.TransitionMatrix(tx, nil, index, am.S{"B"})
+	assert.NoError(t, err)
+	assert.Len(t, matrix, 2+3+2)
+	for _, row := range matrix {
+		assert.Len(t, row, 3)
+	}
+
+	// row 0: currently set, row 1: called
+	assert.Equal(t, 1, matrix[0][0])
+	assert.Equal(t, 0, matrix[0][1])
+	assert.Equal(t, 0, matrix[1][0])
+	assert.Equal(t, 1, matrix[1][1])
+
+	// steps: A -> B
+	assert.Equal(t, int(am.StepSet), matrix[2+1][0])
+
+	// ticks and active after
+	assert.Equal(t, 1, matrix[5][0])
+	assert.Equal(t, 2, matrix[5][1])
+	assert.Equal(t, 1, matrix[6][0])
+	assert.Equal(t, 0, matrix[6][1])
+
+	// previous transition tick diff
+	prev := &am.Transition{TimeAfter: am.Time{1, 1, 0}}
+	matrix, err = amhelp.TransitionMatrix(tx, prev, index, am.S{"B"})
+	assert.NoError(t, err)
+	assert.Equal(t, 1, matrix[5][1])
+
+	// nil tx
+	_, err = amhelp.TransitionMatrix(nil, nil, index)
+	assert.Error(t, err)
+}
