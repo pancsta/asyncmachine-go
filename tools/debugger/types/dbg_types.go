@@ -38,6 +38,7 @@ var ss = ssdbg.DebuggerStates
 //
 //nolint:lll
 type Params struct {
+
 	// line args
 
 	MachUrl string `arg:"positional" help:"Machine URL to connect to"`
@@ -116,8 +117,7 @@ type Params struct {
 
 	// self-dbg
 
-	DebugAddr    string `arg:"--dbg-am-dbg-addr" help:"Debug this instance of am-dbg with another one"`
-	RaceDetector bool   `arg:"--dbg-go-race" help:"Go race detector is enabled"`
+	DebugAddr string `arg:"--dbg-am-dbg-addr" help:"Debug this instance of am-dbg with another one"`
 	// Id is the ID of this asyncmachine (for debugging).
 	Id string `arg:"--dbg-id" default:"am-dbg" help:"ID of this instance"`
 	// LogLevel is the log level of this instance (for debugging).
@@ -1026,10 +1026,8 @@ var StateCalls = []am.CallSignature{
 	},
 	{
 		States: am.S{ss.WebSocketDiag},
-		Needed: []string{
-			"WebSocketConn", "HttpRequest", "HttpResponseWriter",
-			"DoneChan",
-		},
+		Needed: []string{"WebSocketConn", "HttpRequest", "HttpResponseWriter",
+			"DoneChan"},
 		Optional: []string{"Addr"},
 	},
 	{

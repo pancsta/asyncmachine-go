@@ -134,7 +134,7 @@ func (d *Debugger) StartState(e *am.Event) {
 			d.ServerHttp.Handler.(*http.ServeMux).Handle(
 				livepagePrefix+"/", d.livepageHandler)
 			d.params.Print("\nLivepage: http://%s%s\n\n",
-				d.params.AddrHttp, livepagePrefix)
+				d.listenHost, livepagePrefix)
 		}
 
 		if d.params.UiMcp {

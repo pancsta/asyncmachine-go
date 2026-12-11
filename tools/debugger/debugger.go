@@ -214,7 +214,7 @@ type Debugger struct {
 	// count value of the last active separator
 	callLogLastSep map[string]int
 
-	// host to connect to, resolved from 0.0.0.0
+	// public  host to connect to, resolved from 0.0.0.0
 	listenHost     string
 	listenAddrRpc  string
 	listenAddrHttp string
