@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"net"
 	"os"
@@ -84,26 +85,36 @@ func newDispatcherMach(
 		client.Mach.WhenQueue(
 			client.Start(nil))
 
+		leaf := states.LeafByID(leafId)
+		if leaf == nil {
+			return nil, nil, nil, fmt.Errorf("unknown leaf ID %s", leafId)
+		}
+
 		// when connected, pipe everything into the Dispatcher (directly)
 		func() {
 			<-client.Mach.When1(ssrpc.ClientStates.Ready, ctx)
-			target := am.StatesPrefix(am.Capitalize(leafId), ssW.Names())
-			_, err = ampipe.BindMany(client.NetMach, mach, ssW.Names(), target)
+			pipeSrc := ssW.Names().Delete1(am.StateException)
+			target := states.LeafPipedNames(leaf)
+			_, err = ampipe.BindMany(client.NetMach, mach, pipeSrc, target)
 			if err != nil {
 				mach.AddErr(err, nil)
 				return
 			}
-			ampipe.Sync(client.NetMach, mach, ssW.Names(), target)
+			ampipe.Sync(client.NetMach, mach, pipeSrc, target)
+
+			// pipe leaf exceptions separately
+			exSrc := am.S{am.StateException}
+			exDest := am.S{states.LeafErrByID(leafId)}
+			_, err = ampipe.BindMany(client.NetMach, mach, exSrc, exDest)
+			if err != nil {
+				mach.AddErr(err, nil)
+				return
+			}
+			ampipe.Sync(client.NetMach, mach, exSrc, exDest)
 
 			// pipe out Start, Work, and Retry to leaf workers
-			pipeSrc := am.S{ssD.Start}
+			pipeSrc = am.S{ssD.Start, leaf.Work, leaf.Retry}
 			pipeDest := am.S{ssD.Start, ssW.Working, ssW.Retrying}
-			switch leafId {
-			case "browser3":
-				pipeSrc = append(pipeSrc, ssD.Browser3Work, ssD.Browser3Retry)
-			case "browser4":
-				pipeSrc = append(pipeSrc, ssD.Browser4Work, ssD.Browser4Retry)
-			}
 			_, err = ampipe.BindMany(mach, client.NetMach, pipeSrc, pipeDest)
 			if err != nil {
 				mach.AddErr(err, nil)

@@ -744,9 +744,11 @@ func (m *Machine) WhenQuery(
 	return m.subs.WhenQuery(clockCheck, ctx)
 }
 
-// WhenQueueEnds closes every time the queue ends, or the optional ctx expires.
+// WhenQueueEnds closes every time the queue ends. It's useful when managing the
+// whole queue manually. For specific mutations, [Machine.WhenQueue] should be
+// used instead.
 //
-// ctx: optional context that will close the channel early.
+// Using WhenQueueEnds is usually an anti-pattern.
 func (m *Machine) WhenQueueEnds() <-chan struct{} {
 	// finish early
 	if m.disposed.Load() || !m.queueRunning.Load() {

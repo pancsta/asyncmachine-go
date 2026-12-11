@@ -395,26 +395,26 @@ func (h *Dispatcher) DisposingState(e *am.Event) {
 
 // readability handlers
 
-var _ = ssD.Browser3Work
+var _ = ssD.Browser3.Work
 
 func (h *Dispatcher) Browser3WorkState(e *am.Event) {
-	h.mach.EvRemove1(e, ssD.Browser3Work, nil)
+	h.mach.EvRemove1(e, ssD.Browser3.Work, nil)
 }
 
-var _ = ssD.Browser4Work
+var _ = ssD.Browser4.Work
 
 func (h *Dispatcher) Browser4WorkState(e *am.Event) {
-	h.mach.EvRemove1(e, ssD.Browser4Work, nil)
+	h.mach.EvRemove1(e, ssD.Browser4.Work, nil)
 }
 
-var _ = ssD.Browser3Retry
+var _ = ssD.Browser3.Retry
 
 func (h *Dispatcher) Browser3RetryState(e *am.Event) {
-	h.mach.EvRemove1(e, ssD.Browser3Retry, nil)
+	h.mach.EvRemove1(e, ssD.Browser3.Retry, nil)
 }
 
-var _ = ssD.Browser4Retry
+var _ = ssD.Browser4.Retry
 
 func (h *Dispatcher) Browser4RetryState(e *am.Event) {
-	h.mach.EvRemove1(e, ssD.Browser4Retry, nil)
+	h.mach.EvRemove1(e, ssD.Browser4.Retry, nil)
 }
