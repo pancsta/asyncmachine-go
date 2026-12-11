@@ -12,8 +12,20 @@ includes:
 
 tasks:
 
+  generate:
+    desc: Generate Go code
+    cmds:
+      - go generate ./...
+      - cd ./examples/wasm && go generate ./states/...
+      - cd ./examples/wasm_livepage && go generate ./states/...
+
+  build-noreflect:
+    desc: Build with generated schemas (no reflection)
+    cmd: go build -tags noreflect ./pkg/... ./tools/...
+
   build:
     desc: Build the project, but don't create files
+    deps: [generate]
     cmds:
       - task: link-pubsub
       - go build -o /dev/null $(go list ./examples/...

@@ -36,16 +36,16 @@ func main() {
 	}
 	var bindBar am.HandlersBind
 	bindBar = func(mach *am.Machine, opts ...am.BindOpts) (string, error) {
-			h := barHandlers
+		h := barHandlers
 		return mach.HandlersBindMaps(
 			map[string]am.HandlerNegotiation{
 				"MsgEnter": h.MsgEnter,
 			},
 			map[string]am.HandlerFinal{
-				"StartState": h.StartState,
-				"MsgState": h.MsgState,
+				"ExceptionState": (&am.ExceptionHandler{}).ExceptionState,
+				"StartState":     h.StartState,
+				"MsgState":       h.MsgState,
 				"SubmitMsgState": h.SubmitMsgState,
-
 			},
 			opts...)
 	}
@@ -55,7 +55,8 @@ func main() {
 		return mach.HandlersBindMaps(
 			map[string]am.HandlerNegotiation{},
 			map[string]am.HandlerFinal{
-				"BoredState": h.BoredState,
+				"ExceptionState": (&am.ExceptionHandler{}).ExceptionState,
+				"BoredState":     h.BoredState,
 			},
 		)
 	}

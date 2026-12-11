@@ -1,7 +1,5 @@
 //go:build !tinygo
 
-//go:generate go run ./gen
-
 package machine
 
 import (

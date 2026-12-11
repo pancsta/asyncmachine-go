@@ -162,6 +162,8 @@ type SchemaParamsCommon struct {
 	Utils bool `arg:"-u,--utils" default:"true" help:"Generate states_utils.go in CWD. Overrides files."`
 	// Global - Import pkg/states/global and skip generating states_utils.go.
 	Global bool `arg:"--global" default:"true" help:"Import pkg/states/global and skip generating states_utils.go"`
+	// NoReflect - Generate noreflect build tags and a gen/ subdir.
+	NoReflect bool `arg:"--noreflect" help:"Generate noreflect build tags and gen/ subdir"`
 	// Output - Print output to stdout instead of writing to a file.
 	Output bool `arg:"-o,--output" help:"Print output to stdout"`
 }
@@ -179,6 +181,8 @@ type StarterParams struct {
 	Path     string   `arg:"-p,--path" help:"Base path for the generated project directory"`
 	Force    bool     `arg:"-f,--force" help:"Override output files (if any)"`
 	Inherit  []string `arg:"-i,--inherit,separate" help:"Inherit from built-in state-machines: basic,connected,disposed,rpc/statesrc,node/worker (default: basic, disposed)"`
+	// NoReflect - Generate noreflect build tags and a gen/ subdir.
+	NoReflect bool `arg:"--noreflect" help:"Generate noreflect build tags and gen/ subdir"`
 	// later: Typesafe bool
 
 	// internal
