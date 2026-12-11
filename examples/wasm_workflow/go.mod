@@ -22,6 +22,7 @@ require (
 require (
 	github.com/bits-and-blooms/bitset v1.30.0 // indirect
 	github.com/carapace-sh/carapace-shlex/v2 v2.1.4 // indirect
+	github.com/d2lang/brotli v0.1.0 // indirect
 	github.com/go-sql-driver/mysql v1.10.2 // indirect
 	github.com/goforj/godump v1.8.0 // indirect
 	github.com/google/go-querystring v1.2.0 // indirect
@@ -34,11 +35,13 @@ require (
 	github.com/ncruces/go-sqlite3-wasm/v6 v6.7.35401 // indirect
 	github.com/ncruces/go-sqlite3/gormlite v0.34.0 // indirect
 	github.com/ncruces/julianday v1.0.0 // indirect
+	github.com/pancsta/gochickpeas v0.0.0-20261104105447-4a20cacfdf7d // indirect
 	github.com/quic-go/qpack v0.6.0 // indirect
 	github.com/quic-go/quic-go v0.64.0 // indirect
 	github.com/refraction-networking/utls v1.8.2 // indirect
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 // indirect
 	github.com/sirupsen/logrus v1.10.2 // indirect
+	github.com/yuin/goldmark/v2 v2.1.16 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	gorm.io/datatypes v1.2.7 // indirect
@@ -68,13 +71,12 @@ require (
 	github.com/clipperhouse/uax29/v2 v2.7.0 // indirect
 	github.com/coder/websocket v1.8.15 // indirect
 	github.com/creack/pty v1.1.24 // indirect
-	github.com/d2lang/dagro v0.2.1 // indirect
-	github.com/d2lang/elk-go v0.2.0 // indirect
-	github.com/d2lang/mathjax-go v0.1.1-0.20261002175158-94d80186bfd7 // indirect
+	github.com/d2lang/dagro v0.4.1 // indirect
+	github.com/d2lang/elk-go v0.3.2 // indirect
+	github.com/d2lang/mathjax-go v0.1.2 // indirect
 	github.com/d2lang/rough-go v0.2.0 // indirect
 	github.com/d2lang/util-go v0.2.0 // indirect
-	github.com/dlclark/regexp2/v2 v2.13.1 // indirect
-	github.com/ericpauley/go-quantize v0.0.0-20200331213906-ae555eb2afa4 // indirect
+	github.com/dlclark/regexp2/v2 v2.13.2 // indirect
 	github.com/failsafe-go/failsafe-go v0.9.8 // indirect
 	github.com/fsnotify/fsnotify v1.10.1 // indirect
 	github.com/gdamore/encoding v1.0.1 // indirect
@@ -99,10 +101,10 @@ require (
 	github.com/mattn/go-runewidth v0.0.31 // indirect
 	github.com/mazznoer/csscolorparser v0.2.0 // indirect
 	github.com/orsinium-labs/enum v1.5.0 // indirect
-	github.com/pancsta/cview v1.6.0 // indirect
-	github.com/pancsta/d2 v0.8.2-go1.26 // indirect
-	github.com/pancsta/go-app v0.0.0-20261030132146-e4194936713d // indirect
-	github.com/pancsta/livepage v0.1.3 // indirect
+	github.com/pancsta/cview v1.6.1 // indirect
+	github.com/pancsta/d2 v0.10.0-go1.26 // indirect
+	github.com/pancsta/go-app v1.50.0 // indirect
+	github.com/pancsta/livepage v0.2.0 // indirect
 	github.com/pires/go-proxyproto v0.16.0 // indirect
 	github.com/reeflective/console v0.5.0 // indirect
 	github.com/reeflective/readline v1.3.0 // indirect
@@ -117,7 +119,6 @@ require (
 	github.com/vmihailenco/msgpack/v5 v5.4.1 // indirect
 	github.com/vmihailenco/tagparser/v2 v2.0.0 // indirect
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
-	github.com/yuin/goldmark v1.8.7 // indirect
 	github.com/zyedidia/clipper v0.1.1 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.2 // indirect
 	go.opentelemetry.io/otel v1.47.0 // indirect
