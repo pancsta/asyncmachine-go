@@ -473,6 +473,17 @@ func CtxToEv(ctx context.Context) *Event {
 	return v.Event
 }
 
+// CtxToUrl returns "mach_ctx" slog field value for context instances created
+// by [Machine.NewStateCtx], or an empty string. "mach_ctx" fields are processed
+// by `am-dbg --jsonl` into tmp/ctx.jsonl for the selected state.
+func CtxToUrl(ctx context.Context) string {
+	if val, ok := ctx.Value(CtxKey).(CtxValue); !ok {
+		return ""
+	} else {
+		return val.Url()
+	}
+}
+
 // EvToCtx will inject *Event into [ctx] under [CtxKey]. Useful for passing
 // events for tracing, does not work with [Machine.Fork].
 func EvToCtx(ctx context.Context, e *Event) context.Context {
