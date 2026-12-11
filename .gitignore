@@ -52,6 +52,7 @@ go.work.sum
 /assets/*.cast.yml
 
 /tmp*
+/am-relay/
 /examples/repl/tmp
 _py
 /.run
@@ -127,3 +128,4 @@ tools/visualizer/testdata/*
 /pkg/graph/frogql/frogql_wasm_bg.wasm
 /pkg/graph/frogql/frogql_gen.go
 /am-dbg/
+/examples/relations_playground/mousetrap.png

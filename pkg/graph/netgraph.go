@@ -184,8 +184,9 @@ type NetworkGraph struct {
 	sinkStop     chan struct{}
 	sinkStopOnce sync.Once
 
-	dbSrvMx sync.Mutex
-	dbSrv   *Server
+	dbSrvMx   sync.Mutex
+	dbSrv     *Server
+	dbHandler *Server
 
 	// coalesced clock syncs to the DB
 	dbPendingMx sync.Mutex
@@ -481,10 +482,15 @@ func (n *NetworkGraph) Close() error {
 	// close the DB server first, it reads from the graph
 	n.dbSrvMx.Lock()
 	dbSrv := n.dbSrv
+	dbHandler := n.dbHandler
 	n.dbSrv = nil
+	n.dbHandler = nil
 	n.dbSrvMx.Unlock()
 	if dbSrv != nil {
 		_ = dbSrv.Close()
+	}
+	if dbHandler != nil {
+		_ = dbHandler.Close()
 	}
 
 	n.sinksMx.Lock()
@@ -1175,10 +1181,6 @@ type Server struct {
 func (n *NetworkGraph) StartDbHttpServer(
 	addr string, opts ...DbServerOpts,
 ) (string, error) {
-	if n.Db == nil && n.Graph.Hist() == nil {
-		return "", errors.New("graph: Db and history are nil")
-	}
-
 	n.dbSrvMx.Lock()
 	defer n.dbSrvMx.Unlock()
 
@@ -1186,25 +1188,18 @@ func (n *NetworkGraph) StartDbHttpServer(
 		return "", errors.New("graph: DB server already started")
 	}
 
+	s, err := n.newDbServer(opts...)
+	if err != nil {
+		return "", err
+	}
+
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return "", err
 	}
 
-	s := &Server{
-		Addr:  ln.Addr().String(),
-		graph: n,
-		ws:    make(map[*websocket.Conn]struct{}),
-	}
-	for _, opt := range opts {
-		s.apiKeys = slices.Clone(opt.ApiKeys)
-	}
-	mux := http.NewServeMux()
-	mux.HandleFunc("POST "+gtypes.EndpointQuery.Value, s.handleQuery)
-	mux.HandleFunc("GET "+gtypes.EndpointMachine.Value, s.handleMachine)
-	mux.HandleFunc("GET "+gtypes.EndpointHistory.Value, s.handleHistory)
-	mux.HandleFunc("GET "+gtypes.EndpointWS.Value, s.handleWS)
-	s.srv = &http.Server{Handler: s.authMiddleware(mux)}
+	s.Addr = ln.Addr().String()
+	s.srv = &http.Server{Handler: s.Handler()}
 
 	go func() {
 		if err := s.srv.Serve(ln); err != nil &&
@@ -1216,6 +1211,71 @@ func (n *NetworkGraph) StartDbHttpServer(
 	n.dbSrv = s
 
 	return s.Addr, nil
+}
+
+// NewHandler returns an auth-wrapped [http.Handler] exposing [NetworkGraph.Db]
+// and the optional [HistoryGraph], for mounting on an existing HTTP server
+// (eg with [http.StripPrefix]). Call [NetworkGraph.CloseHandler] or
+// [NetworkGraph.Close] to stop the active WebSocket connections.
+func (n *NetworkGraph) NewHandler(opts ...DbServerOpts) (http.Handler, error) {
+	n.dbSrvMx.Lock()
+	defer n.dbSrvMx.Unlock()
+
+	if n.dbHandler != nil {
+		return nil, errors.New("graph: DB handler already created")
+	}
+
+	s, err := n.newDbServer(opts...)
+	if err != nil {
+		return nil, err
+	}
+	n.dbHandler = s
+
+	return s.Handler(), nil
+}
+
+// CloseHandler stops the mounted DB handler and its WebSocket connections.
+// The NetworkGraph itself stays open.
+func (n *NetworkGraph) CloseHandler() error {
+	n.dbSrvMx.Lock()
+	s := n.dbHandler
+	n.dbHandler = nil
+	n.dbSrvMx.Unlock()
+
+	if s == nil {
+		return nil
+	}
+
+	return s.Close()
+}
+
+// newDbServer creates an unstarted DB server. The caller must hold dbSrvMx or
+// own n exclusively.
+func (n *NetworkGraph) newDbServer(opts ...DbServerOpts) (*Server, error) {
+	if n.Db == nil && n.Graph.Hist() == nil {
+		return nil, errors.New("graph: Db and history are nil")
+	}
+
+	s := &Server{
+		graph: n,
+		ws:    make(map[*websocket.Conn]struct{}),
+	}
+	for _, opt := range opts {
+		s.apiKeys = slices.Clone(opt.ApiKeys)
+	}
+
+	return s, nil
+}
+
+// Handler returns the auth-wrapped HTTP handler of this server.
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST "+gtypes.EndpointQuery.Value, s.handleQuery)
+	mux.HandleFunc("GET "+gtypes.EndpointMachine.Value, s.handleMachine)
+	mux.HandleFunc("GET "+gtypes.EndpointHistory.Value, s.handleHistory)
+	mux.HandleFunc("GET "+gtypes.EndpointWS.Value, s.handleWS)
+
+	return s.authMiddleware(mux)
 }
 
 // authMiddleware authorizes every request when API keys are configured. Keys
@@ -1268,9 +1328,11 @@ func (s *Server) Close() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 
-	if err := s.srv.Shutdown(ctx); err != nil &&
-		!errors.Is(err, http.ErrServerClosed) {
-		return err
+	if s.srv != nil {
+		if err := s.srv.Shutdown(ctx); err != nil &&
+			!errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
 	}
 
 	return nil
