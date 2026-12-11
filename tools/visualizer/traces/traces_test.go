@@ -63,7 +63,7 @@ func TestNewPagePrefix(t *testing.T) {
 	mach := am.New(ctx, am.Schema{"Ready": {}}, nil)
 	defer mach.Dispose()
 
-	page, err := NewPage(ctx, mach, "/traces")
+	page, err := NewPage(ctx, mach, "/traces", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,6 +94,7 @@ func TestTracePageRenders(t *testing.T) {
 			{Name: "Bar", Start: 5, End: 15},
 		}},
 	})
+	view.SetSelectedState("Bar")
 	defer cleanup()
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -121,13 +122,64 @@ func TestTracePageRenders(t *testing.T) {
 	for _, want := range []string{
 		"Foo",
 		"Bar",
+		`class="row selected"`,
+		`id="st-Bar"`,
 		`class="ruler"`,
+		`class="timeline-range"`,
+		`type="range"`,
 		"data-livepage-click",
+		"data-livepage-input",
+		"dispatchEvent(new Event('input'",
 		"Zoom in",
 		"t",
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("rendered page is missing %q", want)
+		}
+	}
+}
+
+func TestStateFromPath(t *testing.T) {
+	tests := []struct {
+		path string
+		want string
+	}{
+		{
+			"span.name > div.state-head > div.state-body > div.state > " +
+				"div#st-ErrJs.row > div.rows",
+			"ErrJs",
+		},
+		{
+			"div#st-ErrJs.row.state > div.rows",
+			"ErrJs",
+		},
+		{
+			"div.rows > div.row > div.track > input.timeline-range",
+			"",
+		},
+	}
+	for _, tt := range tests {
+		if got := stateFromPath(tt.path); got != tt.want {
+			t.Errorf("stateFromPath(%q) = %q, want %q", tt.path, got, tt.want)
+		}
+	}
+}
+
+func TestTimeAtPercent(t *testing.T) {
+	tests := []struct {
+		min, total uint64
+		pct        float64
+		want       uint64
+	}{
+		{100, 1_000, 0, 100},
+		{100, 1_000, 50, 600},
+		{100, 1_000, 100, 1_100},
+		{0, 0, 50, 0},
+	}
+	for _, tt := range tests {
+		if got := timeAtPercent(tt.min, tt.total, tt.pct); got != tt.want {
+			t.Errorf("timeAtPercent(%d, %d, %v) = %d, want %d",
+				tt.min, tt.total, tt.pct, got, tt.want)
 		}
 	}
 }
