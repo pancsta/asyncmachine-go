@@ -62,9 +62,10 @@ func main() {
 		return
 	}
 	if _, err := handlerMach.HandlersBindMaps(nil, map[string]am.HandlerFinal{
-		"StartState": h.StartState,
-		"IncrState":  h.IncrState,
-		"MsgState":   h.MsgState,
+		"ExceptionState": (&am.ExceptionHandler{}).ExceptionState,
+		"StartState":     h.StartState,
+		"IncrState":      h.IncrState,
+		"MsgState":       h.MsgState,
 	}); err != nil {
 		deps.Error(err)
 		return

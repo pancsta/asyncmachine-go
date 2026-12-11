@@ -1,4 +1,4 @@
-//go:build !tinygo
+//go:build !tinygo && !noreflect
 
 //go:generate go run ./gen
 package states

@@ -1,4 +1,6 @@
 // Package rpc is a transparent RPC for state machines.
+//
+//go:generate go run ./gen
 package rpc
 
 import (

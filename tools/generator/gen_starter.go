@@ -100,9 +100,10 @@ func GenStarterFiles(
 	schemaParams := cli.SchemaParams{
 		States: strings.Join(stateTokens, ","),
 		SchemaParamsCommon: cli.SchemaParamsCommon{
-			Name:    name,
-			Inherit: inherit,
-			Global:  true, // Always use --global for schema
+			Name:      name,
+			Inherit:   inherit,
+			Global:    true, // Always use --global for schema
+			NoReflect: params.NoReflect,
 		},
 	}
 
@@ -122,7 +123,12 @@ func GenStarterFiles(
 	if uri == "" {
 		uri = "asyncmachine.dev/mymach"
 	}
-	statesImport := uri + "/states"
+	statesImport := strings.TrimSuffix(uri, "/") + "/states"
+
+	if params.NoReflect {
+		genFile := filepath.Join("states", "gen", "gen.go")
+		files[genFile] = GenSchemaGenFile(statesImport, name)
+	}
 
 	mainCode := genMainFile(
 		pkgName, name, nameSnake, statesImport, statesList, argsStates,

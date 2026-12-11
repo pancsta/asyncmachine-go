@@ -7,15 +7,28 @@ import (
 )
 
 func main() {
-	err := generator.WriteHandlers(
+	clientMutations, err := generator.ExtractStateMutations(
+		".", "Client", ss.ClientStates.Names())
+	if err != nil {
+		panic(err)
+	}
+	serverMutations, err := generator.ExtractStateMutations(
+		".", "Server", ss.ServerStates.Names())
+	if err != nil {
+		panic(err)
+	}
+
+	err = generator.WriteHandlers(
 		generator.GenHandlers("rpc", nil,
 			generator.Handlers{
-				States:   ss.ClientStates.Names(),
-				Handlers: &rpc.Client{},
+				States:    ss.ClientStates.Names(),
+				Handlers:  &rpc.Client{},
+				Mutations: clientMutations,
 			},
 			generator.Handlers{
-				States:   ss.ServerStates.Names(),
-				Handlers: &rpc.Server{},
+				States:    ss.ServerStates.Names(),
+				Handlers:  &rpc.Server{},
+				Mutations: serverMutations,
 			},
 		))
 	if err != nil {

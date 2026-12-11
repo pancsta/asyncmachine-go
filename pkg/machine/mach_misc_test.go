@@ -249,3 +249,9 @@ func TestTimeMethods(t *testing.T) {
 	mt2 := mt.Add(mt)
 	assert.Equal(t, mt2.DiffSince(mt), mt)
 }
+
+func TestExceptionHandlerFinals(t *testing.T) {
+	finals := ExceptionHandlerFinals(&ExceptionHandler{})
+	assert.Len(t, finals, 1)
+	assert.Contains(t, finals, StateException+SuffixState)
+}
