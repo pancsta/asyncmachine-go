@@ -59,7 +59,8 @@ func TestTypeSafe(t *testing.T) {
 }
 
 func TestWaiting(t *testing.T) {
-	test.TemplateTestWaiting(t, newTest)
+	// go-iroh v0.3 adds UDP handshake traffic over the shared 20 KB ceiling
+	test.TemplateTestWaiting(t, newTest, 23_000)
 }
 
 func TestAddMany(t *testing.T) {

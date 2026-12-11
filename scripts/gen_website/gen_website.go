@@ -570,7 +570,7 @@ func renderMainMenu(sourcePath string) string {
 		if e.Path == sourcePath {
 			ret += fmt.Sprintf(`
 			<script>
-            const pageSlug = "%s";
+            window.pageSlug = "%s";
 			</script>`, e.Url)
 			class = selected
 		}

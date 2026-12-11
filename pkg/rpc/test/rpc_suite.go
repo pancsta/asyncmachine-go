@@ -123,7 +123,9 @@ func TemplateTestTypeSafe(t *testing.T, newTest NewTestFactory) {
 	s.Mach.Remove1(ssrpc.ServerStates.Start, nil)
 }
 
-func TemplateTestWaiting(t *testing.T, newTest NewTestFactory) {
+func TemplateTestWaiting(
+	t *testing.T, newTest NewTestFactory, maxBytes ...int,
+) {
 	if os.Getenv(am.EnvAmTestDbgAddr) == "" {
 		t.Parallel()
 	}
@@ -156,9 +158,13 @@ func TemplateTestWaiting(t *testing.T, newTest NewTestFactory) {
 	assert.Equal(t, 3, int(c.CallCount),
 		"Client called RemoteHello, RemoteHandshake, RemoteAdd")
 	bytesCount := <-counter
+	limit := 20_000
+	if len(maxBytes) > 0 {
+		limit = maxBytes[0]
+	}
 	assert.LessOrEqual(t, 1_300, int(bytesCount),
 		"Bytes transferred (both ways)")
-	assert.GreaterOrEqual(t, 20_000, int(bytesCount),
+	assert.GreaterOrEqual(t, limit, int(bytesCount),
 		"Bytes transferred (both ways)")
 
 	disposeTest(t, c, s, true)
