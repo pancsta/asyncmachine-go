@@ -15,13 +15,14 @@ func init() {
 }
 
 func main() {
-	FooBar()
-	FileProcessed()
-	DryWaterWet()
-	RemoveByAdd()
-	AddOptionalRemoveMandatory()
-	Mutex()
-	Quiz()
+	MouseTrap()
+	// FooBar()
+	// FileProcessed()
+	// DryWaterWet()
+	// RemoveByAdd()
+	// AddOptionalRemoveMandatory()
+	// Mutex()
+	// Quiz()
 }
 
 func FooBar() {
@@ -124,6 +125,62 @@ func Quiz() {
 	})
 	mach.Add(am.S{"A", "E"}, nil)
 	// TODO quiz: which one is active?
+}
+
+func MouseTrap() {
+	mach := newMach("MouseTrap", am.Schema{
+		"Start": {Add: am.S{"Disarmed", "Dry", "Vacant"}},
+
+		// trap mode: Disarmed | Armed
+		"Disarmed": {Remove: am.S{"Armed"}},
+		"Armed":    {Remove: am.S{"Disarmed"}},
+		// bait: Dry | Baited
+		"Dry":    {Remove: am.S{"Baited"}},
+		"Baited": {Remove: am.S{"Dry"}},
+		// mouse: Vacant | Occupied
+		"Vacant":   {Remove: am.S{"Occupied"}},
+		"Occupied": {Remove: am.S{"Vacant"}},
+
+		// guarded commands
+		"AddBait":                  {Require: am.S{"Disarmed", "Dry"}},
+		"RemoveBait":               {Require: am.S{"Disarmed", "Baited"}},
+		"ArmTrap":                  {Require: am.S{"Disarmed", "Baited"}},
+		"DisarmTrap":               {Require: am.S{"Armed"}},
+		"DisposeMouse":             {Require: am.S{"Occupied"}},
+		"MouseEatsBait":            {Require: am.S{"Armed", "Baited"}},
+		"MouseStepsOnTrigger":      {Require: am.S{"Armed", "Baited"}},
+		"MouseEatsBaitAndTriggers": {Require: am.S{"Armed", "Baited"}},
+	})
+	_, err := mach.HandlersBind(&struct {
+		AddBaitState                  am.HandlerFinal
+		RemoveBaitState               am.HandlerFinal
+		ArmTrapState                  am.HandlerFinal
+		DisarmTrapState               am.HandlerFinal
+		DisposeMouseState             am.HandlerFinal
+		MouseEatsBaitState            am.HandlerFinal
+		MouseStepsOnTriggerState      am.HandlerFinal
+		MouseEatsBaitAndTriggersState am.HandlerFinal
+	}{
+		AddBaitState:       func(e *am.Event) { e.Machine().Add1("Baited", nil) },
+		RemoveBaitState:    func(e *am.Event) { e.Machine().Add1("Dry", nil) },
+		ArmTrapState:       func(e *am.Event) { e.Machine().Add1("Armed", nil) },
+		DisarmTrapState:    func(e *am.Event) { e.Machine().Add1("Disarmed", nil) },
+		DisposeMouseState:  func(e *am.Event) { e.Machine().Add1("Vacant", nil) },
+		MouseEatsBaitState: func(e *am.Event) { e.Machine().Add1("Dry", nil) },
+		MouseStepsOnTriggerState: func(e *am.Event) {
+			e.Machine().Add(am.S{"Disarmed", "Occupied"}, nil)
+		},
+		MouseEatsBaitAndTriggersState: func(e *am.Event) {
+			e.Machine().Add(am.S{"Disarmed", "Dry", "Occupied"}, nil)
+		},
+	})
+	if err != nil {
+		panic(err)
+	}
+	mach.Add1("Start", nil)
+	mach.Add1("AddBait", nil)
+	mach.Add1("ArmTrap", nil)
+	mach.Add1("MouseStepsOnTrigger", nil)
 }
 
 // playground helpers

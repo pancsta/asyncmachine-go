@@ -1,0 +1,319 @@
+	vars: {
+		d2-config: {
+			theme-id: 201
+			theme-overrides: {
+				N7: black
+
+				# mach border
+				B1: "#5F5C5C"
+				B2: grey
+				B3: "#6C7086"
+				# mach background
+				B4: "#262424"
+				B5: "#45475A"
+				B6: "#313244"
+
+				AA2: "#f38BA8"
+				AA4: "#45475A"
+				AA5: "#313244"
+
+				AB4: "#45475A"
+				AB5: "#313244"
+			}
+		}
+	}
+	classes: {
+		# active
+		_1: {
+			style: {
+				font-color: black
+				fill: yellow
+				border-radius: 999
+				double-border: true
+			}
+		}
+		# inactive
+		_0: {
+			style: {
+				stroke: white
+				border-radius: 999
+				double-border: true
+			}
+		}
+
+		# active inherited
+		_1i: {
+			style: {
+				font-color: black
+				fill: "yellow"
+				border-radius: 999
+			}
+		}
+		# inactive inherited
+		_0i: {
+			style: {
+				border-radius: 999
+			}
+		}
+
+		# active Start
+		_1s: {
+			style: {
+				font-color: black
+				fill: "#329241"
+				border-radius: 999
+			}
+		}
+		# inactive Start
+		_0s: {
+			style: {
+				border-radius: 999
+			}
+		}
+
+		# active Ready
+		_1r: {
+			style: {
+				font-color: black
+				fill: "deepskyblue"
+				border-radius: 999
+			}
+		}
+		# inactive Ready
+		_0r: {
+			style: {
+				border-radius: 999
+			}
+		}
+
+		# require relation
+		req: {
+			style.stroke: "lightblue"
+			target-arrowhead.style.filled: true
+			target-arrowhead.shape: circle
+		}
+		# add relation
+		add: {
+			style.stroke: "orange"
+			target-arrowhead.shape: triangle
+			target-arrowhead.style.filled: true
+		}
+		# remove relation
+		rem: {
+			style.stroke: "#DA70D6"
+			style.stroke-width: 2
+			target-arrowhead.style.filled: true
+			target-arrowhead.shape: diamond
+			source-arrowhead.style.filled: true
+			source-arrowhead.shape: diamond
+		}
+		# double remove relation
+		rem2: {
+			style.stroke: "#DA70D6"
+			style.stroke-width: 3
+			target-arrowhead.style.filled: true
+			target-arrowhead.shape: diamond
+			source-arrowhead.style.filled: true
+			source-arrowhead.shape: diamond
+		}
+		# add pipe
+		pipe_add: {
+			style.stroke: "orange"
+			style.stroke-dash: 3
+			target-arrowhead.style.filled: false
+		}
+		# remove pipe
+		pipe_rem: {
+			style.stroke: "#DA70D6"
+			target-arrowhead.shape: diamond
+			style.stroke-dash: 3
+		}
+		# pipe (mach -> mach)
+		pipe: {
+			style.stroke: white
+		}
+
+		# parent hierarchy relation
+		parent: {
+			style.stroke: white
+			style.stroke-width: 8
+			target-arrowhead.shape: circle
+		}
+		mach: {
+      style: {
+				font-size: 50
+				fill: "black"
+				border-radius: 40
+				stroke-width: 4
+			}
+			label.near: top-center
+		}
+		state: {
+      style.font-size: 30
+		}
+		called: {
+			style.stroke-width: 10
+			style.stroke: "white"
+			style.stroke-dash: 3
+		}
+		handler: {
+			style.stroke: "#2596be"
+		}
+		cancel: {
+			style: {
+				stroke: red
+				stroke-width: 5
+			}
+		}
+		state-zoom: {
+			style: {
+				font-size: 50
+				stroke-width: 10
+			}
+		}
+		rel-zoom: {
+			style.stroke-width: 10
+		}
+		rpc: {
+			style: {
+				# TODO dedicated color
+				stroke: "orange"
+				stroke-width: 4
+			}
+		}
+	  lifeline: {
+	    style.stroke: grey
+	  }
+
+		M_mousetrap: {}
+	F_Start: {}
+	T_Start: {}
+	F_Disarmed: {}
+	T_Disarmed: {}
+	F_Armed: {}
+	T_Armed: {}
+	F_Dry: {}
+	T_Dry: {}
+	F_Baited: {}
+	T_Baited: {}
+	F_Vacant: {}
+	T_Vacant: {}
+	F_Occupied: {}
+	T_Occupied: {}
+	F_AddBait: {}
+	T_AddBait: {}
+	F_RemoveBait: {}
+	T_RemoveBait: {}
+	F_ArmTrap: {}
+	T_ArmTrap: {}
+	F_DisarmTrap: {}
+	T_DisarmTrap: {}
+	F_DisposeMouse: {}
+	T_DisposeMouse: {}
+	F_MouseEatsBait: {}
+	T_MouseEatsBait: {}
+	F_MouseStepsOnTrigger: {}
+	T_MouseStepsOnTrigger: {}
+	F_MouseEatsBaitAndTriggers: {}
+	T_MouseEatsBaitAndTriggers: {}
+
+	}
+	direction: right
+
+a: mousetrap {
+	class: [M_mousetrap; mach]
+	style.stroke: yellow
+
+	b:AddBait
+	b.class: [state; _0]
+	b --> c: require {
+		class: [M_mousetrap; F_AddBait; T_Disarmed; req]
+	}
+	b --> d: require {
+		class: [M_mousetrap; F_AddBait; T_Dry; req]
+	}
+	e:ArmTrap
+	e.class: [state; _0]
+	e --> c: require {
+		class: [M_mousetrap; F_ArmTrap; T_Disarmed; req]
+	}
+	e --> f: require {
+		class: [M_mousetrap; F_ArmTrap; T_Baited; req]
+	}
+	g:Armed
+	g.class: [state; _0]
+	g <--> c: double remove {
+		class: [M_mousetrap; F_Armed; T_Disarmed; rem2]
+	}
+	f:Baited
+	f.class: [state; _0]
+	f <--> d: double remove {
+		class: [M_mousetrap; F_Baited; T_Dry; rem2]
+	}
+	h:DisarmTrap
+	h.class: [state; _0]
+	h --> g: require {
+		class: [M_mousetrap; F_DisarmTrap; T_Armed; req]
+	}
+	c:Disarmed
+	c.class: [state; _1]
+	i:DisposeMouse
+	i.class: [state; _0]
+	i --> j: require {
+		class: [M_mousetrap; F_DisposeMouse; T_Occupied; req]
+	}
+	d:Dry
+	d.class: [state; _1]
+	k:MouseEatsBait
+	k.class: [state; _0]
+	k --> g: require {
+		class: [M_mousetrap; F_MouseEatsBait; T_Armed; req]
+	}
+	k --> f: require {
+		class: [M_mousetrap; F_MouseEatsBait; T_Baited; req]
+	}
+	l:MouseEatsBaitAndTriggers
+	l.class: [state; _0]
+	l --> g: require {
+		class: [M_mousetrap; F_MouseEatsBaitAndTriggers; T_Armed; req]
+	}
+	l --> f: require {
+		class: [M_mousetrap; F_MouseEatsBaitAndTriggers; T_Baited; req]
+	}
+	m:MouseStepsOnTrigger
+	m.class: [state; _0]
+	m --> g: require {
+		class: [M_mousetrap; F_MouseStepsOnTrigger; T_Armed; req]
+	}
+	m --> f: require {
+		class: [M_mousetrap; F_MouseStepsOnTrigger; T_Baited; req]
+	}
+	j:Occupied
+	j.class: [state; _0]
+	j <--> n: double remove {
+		class: [M_mousetrap; F_Occupied; T_Vacant; rem2]
+	}
+	o:RemoveBait
+	o.class: [state; _0]
+	o --> c: require {
+		class: [M_mousetrap; F_RemoveBait; T_Disarmed; req]
+	}
+	o --> f: require {
+		class: [M_mousetrap; F_RemoveBait; T_Baited; req]
+	}
+	p:Start
+	p.class: [state; _1s]
+	p --> c: add {
+		class: [M_mousetrap; F_Start; T_Disarmed; add]
+	}
+	p --> d: add {
+		class: [M_mousetrap; F_Start; T_Dry; add]
+	}
+	p --> n: add {
+		class: [M_mousetrap; F_Start; T_Vacant; add]
+	}
+	n:Vacant
+	n.class: [state; _1]
+}
+
+

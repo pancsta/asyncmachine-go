@@ -1,0 +1,53 @@
+Start:
+  add:
+    - Disarmed
+    - Dry
+    - Vacant
+Disarmed:
+  remove:
+    - Armed
+Armed:
+  remove:
+    - Disarmed
+Dry:
+  remove:
+    - Baited
+Baited:
+  remove:
+    - Dry
+Vacant:
+  remove:
+    - Occupied
+Occupied:
+  remove:
+    - Vacant
+AddBait:
+  require:
+    - Disarmed
+    - Dry
+RemoveBait:
+  require:
+    - Disarmed
+    - Baited
+ArmTrap:
+  require:
+    - Disarmed
+    - Baited
+DisarmTrap:
+  require:
+    - Armed
+DisposeMouse:
+  require:
+    - Occupied
+MouseEatsBait:
+  require:
+    - Armed
+    - Baited
+MouseStepsOnTrigger:
+  require:
+    - Armed
+    - Baited
+MouseEatsBaitAndTriggers:
+  require:
+    - Armed
+    - Baited
