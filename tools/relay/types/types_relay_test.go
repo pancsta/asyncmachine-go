@@ -92,4 +92,5 @@ func TestAnyEnabled(t *testing.T) {
 	assert.True(t, (&CliArgs{Wasm: &ArgsWasm{}}).AnyEnabled())
 	assert.True(t, (&CliArgs{RotateDbg: &ArgsRotateDbg{}}).AnyEnabled())
 	assert.True(t, (&CliArgs{ArpcToDbg: &ArgsArpcToDbg{}}).AnyEnabled())
+	assert.True(t, (&CliArgs{Convert: &ArgsConvert{}}).AnyEnabled())
 }

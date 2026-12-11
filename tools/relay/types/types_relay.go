@@ -23,11 +23,12 @@ type OutputFunc func(msg string, args ...any)
 type CliArgs struct {
 	// general
 
-	Debug    bool   `arg:"--debug" help:"Enable debugging for asyncmachine"`
-	Dir      string `arg:"--dir" default:"am-relay" help:"Base directory for dbg dumps, REPL addr files, and history shards"`
-	HttpAddr string `arg:"--http-addr" default:"localhost:12736" help:"Relay HTTP listen address for --rest, --wasm and --graph"`
-	Name     string `arg:"-n,--name" help:"Name of this relay"`
-	Version  bool   `arg:"-v,--version" help:"Print version and exit"`
+	Debug    bool         `arg:"--debug" help:"Enable debugging for asyncmachine"`
+	Dir      string       `arg:"--dir" default:"am-relay" help:"Base directory for dbg dumps, REPL addr files, and history shards"`
+	HttpAddr string       `arg:"--http-addr" default:"localhost:12736" help:"Relay HTTP listen address for --rest, --wasm and --graph"`
+	Name     string       `arg:"-n,--name" help:"Name of this relay"`
+	Version  bool         `arg:"-v,--version" help:"Print version and exit"`
+	Convert  *ArgsConvert `arg:"subcommand:convert" help:"Convert data formats"`
 
 	// acl
 
@@ -87,6 +88,18 @@ type CliArgs struct {
 	RestMachs []am.Api `arg:"-"`
 }
 
+// ArgsConvert groups data conversion subcommands.
+type ArgsConvert struct {
+	// nolint:lll
+	HistoryToDbg *ArgsHistoryToDbg `arg:"subcommand:history-to-dbg" help:"Convert a GORM history DB to an am-dbg dump"`
+}
+
+// ArgsHistoryToDbg converts a GORM history SQLite DB into an am-dbg dump.
+type ArgsHistoryToDbg struct {
+	In  string `arg:"--in,required" help:"Input SQLite history database"`
+	Out string `arg:"--out,required" help:"Output am-dbg dump (.gob.br)"`
+}
+
 // ArgsGraph configures a NetworkGraph and its optional DB and history graphs.
 type ArgsGraph struct {
 	Addr       string
@@ -144,6 +157,7 @@ func (a *CliArgs) ResolveCLI() {
 // AnyEnabled returns true if at least one relay feature is enabled.
 func (a *CliArgs) AnyEnabled() bool {
 	return a.RotateDbg != nil || a.Wasm != nil || a.ArpcToDbg != nil ||
+		a.Convert != nil ||
 		a.DbgEnable || a.WasmEnable || a.ArpcToDbgEnable ||
 		a.Rest || a.Grpc || a.GraphEnable || a.GraphDb || a.GraphHist ||
 		a.Graph != nil
