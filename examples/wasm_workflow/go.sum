@@ -246,6 +246,8 @@ github.com/opencontainers/image-spec v1.1.1 h1:y0fUlFfIZhPF1W537XOLg0/fcx6zcHCJw
 github.com/opencontainers/image-spec v1.1.1/go.mod h1:qpqAh3Dmcf36wStyyWU+kCeDgrGnAve2nCC8+7h8Q0M=
 github.com/orsinium-labs/enum v1.5.0 h1:kr7dETN9FkmcwEdXydJOdJuP6MBtI7uSDJZQ2BbXJ7g=
 github.com/orsinium-labs/enum v1.5.0/go.mod h1:Qj5IK2pnElZtkZbGDxZMjpt7SUsn4tqE5vRelmWaBbc=
+github.com/pancsta/cview v1.6.1 h1:lVMEDUdyAq3t5SwZaYoH+vKiAsWNekhuFom4wW7oZzU=
+github.com/pancsta/cview v1.6.1/go.mod h1:DDtDBG8aQopsQS6YAXpYYB+z4SJVtHuQxFakjmcCH2Q=
 github.com/pancsta/d2 v0.10.0-go1.26 h1:j0m3D8IdZfjvmrIqiGwzqYeD2V2QGi7eQApZMrJw1P0=
 github.com/pancsta/d2 v0.10.0-go1.26/go.mod h1:IgR6r5lPtJLPFdoewtmVRX8hTrGf7oggcX2h8yh99io=
 github.com/pancsta/go-app v1.50.0 h1:uR3Dw+vX9IkzHbdegp0XzRmh46A34eTst3snztDaScc=
