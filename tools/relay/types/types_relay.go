@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/gob"
 	"net"
+	"path/filepath"
 	"regexp"
 	"time"
 
@@ -20,29 +21,132 @@ type OutputFunc func(msg string, args ...any)
 
 // nolint:lll
 type CliArgs struct {
-	RotateDbg *ArgsRotateDbg `arg:"subcommand:rotate-dbg" help:"Rotate dbg protocol with fragmented dump files"`
-	Wasm      *ArgsWasm      `arg:"subcommand:wasm" help:"WebSockets to local TCP listeners for WASM"`
-	ArpcToDbg *ArgsArpcToDbg `arg:"subcommand:arpc-to-dbg" help:"aRPC to am-dbg telemetry proxy (remote schema sync)"`
-	Debug     bool           `arg:"--debug" help:"Enable debugging for asyncmachine"`
-	Name      string         `arg:"-n,--name" help:"Name of this relay"`
-	// List of allowed WebSocket origins (optional, repeatable).
-	AllowedWebsocketOrigins []string `arg:"-w,--ws-origin,separate" help:"List of allowed WebSocket origins (repeatable)"`
-	// List of allowed machine IDs (optional, repeatable).
-	AllowedIds []string `arg:"-i,--id,separate" help:"List of allowed machine IDs (repeatable)"`
-	// List of allowed API keys (optional, repeatable).
-	AllowedPubKeys []string `arg:"-k,--key,separate" help:"List of allowed API keys (repeatable)"`
-	// Expose state machines over the JSON REST API.
-	Rest bool `arg:"--rest" help:"Expose state machines over the JSON REST API"`
-	// Listen address for the REST API.
-	RestAddr string `arg:"--rest-addr" default:"localhost:12734" help:"Listen address for the REST API"`
+	// general
+
+	Debug    bool   `arg:"--debug" help:"Enable debugging for asyncmachine"`
+	Dir      string `arg:"--dir" default:"am-relay" help:"Base directory for dbg dumps, REPL addr files, and history shards"`
+	HttpAddr string `arg:"--http-addr" default:"localhost:12736" help:"Relay HTTP listen address for --rest, --wasm and --graph"`
+	Name     string `arg:"-n,--name" help:"Name of this relay"`
 	Version  bool   `arg:"-v,--version" help:"Print version and exit"`
+
+	// acl
+
+	AllowedPubKeys          []string `arg:"--acl-api-key,separate,env:AM_RELAY_ACL_API_KEY" help:"List of allowed API keys (repeatable)"`
+	AllowedIds              []string `arg:"--acl-mach-id,separate,env:AM_RELAY_ACL_MACH_ID" help:"List of allowed machine IDs (repeatable)"`
+	AllowedWebsocketOrigins []string `arg:"--acl-ws-origin,separate,env:AM_RELAY_ACL_WS_ORIGIN" help:"List of allowed WebSocket origins (repeatable)"`
+
+	// arpc-to-dbg
+
+	ArpcToDbgEnable  bool   `arg:"--arpc-to-dbg" help:"aRPC to am-dbg telemetry proxy (remote schema sync)"`
+	ArpcToDbgDbgAddr string `arg:"--arpc-to-dbg-dbg-addr" help:"Address of the am-dbg server"`
+	ArpcToDbgRpcAddr string `arg:"--arpc-to-dbg-rpc-addr" help:"Address of the aRPC server to connect to"`
+
+	// dbg
+
+	DbgEnable        bool          `arg:"--dbg" help:"Rotate dbg protocol with fragmented dump files"`
+	DbgFwdAddrs      []string      `arg:"--dbg-fwd-addr,separate" help:"Address of an RPC server to forward data to (repeatable)"`
+	DbgFwdReplayMax  int           `arg:"--dbg-fwd-replay-max" default:"100" help:"Max number of recent tx msgs kept for replay to (re)connected fwd targets"`
+	DbgIntervalTime  time.Duration `arg:"--dbg-interval-duration" default:"24h" help:"Amount of human time to create a dump file"`
+	DbgIntervalTx    int           `arg:"--dbg-interval-tx" default:"10000" help:"Amount of transitions to create a dump file"`
+	DbgListenAddr    string        `arg:"--dbg-listen-addr" default:"localhost:12732" help:"Listen address for the rotated dbg RPC server"`
+	DbgOutput        string        `arg:"--dbg-output" default:"am-dbg-dump" help:"Output file base name"`
+	DbgOutputClients bool          `arg:"--dbg-output-clients" help:"Write a plain text client list into clients.txt inside --dir"`
+	DbgOutputMach    bool          `arg:"--dbg-output-mach" default:"true" help:"Export serialized machines as YAML into dir/machs/id.yml"`
+
+	// graph
+
+	GraphEnable     bool     `arg:"--graph" help:"Run a NetworkGraph over UDP"`
+	GraphAddr       string   `arg:"--graph-addr" default:"localhost:12735" help:"Listen address for the NetworkGraph (UDP)"`
+	GraphDb         bool     `arg:"--graph-db" help:"Expose the GQL DB graph over the relay HTTP API at /graph/ (implies --graph)"`
+	GraphHist       bool     `arg:"--graph-hist" help:"Expose the SQL history graph over the relay HTTP API at /graph/ (implies --graph)"`
+	GraphHistShards int      `arg:"--graph-hist-shards" default:"1" help:"Number of history SQLite shards"`
+	GraphId         uint8    `arg:"--graph-id" default:"0" help:"NetworkGraph cipher send ID (0-255, unique per peer)"`
+	GraphKey        string   `arg:"--graph-key" help:"Pre-shared key for NetworkGraph UDP encryption (hex, 32 bytes)"`
+	GraphPeers      []string `arg:"--graph-peer,separate" help:"NetworkGraph peer addresses to emit to (repeatable)"`
+
+	// rest+grpc
+
+	Rest     bool   `arg:"--rest" help:"Expose state machines at /rest/ on --http-addr"`
+	Grpc     bool   `arg:"--grpc" help:"Expose state machines over the gRPC API"`
+	GrpcAddr string `arg:"--grpc-addr" default:"localhost:12737" help:"Listen address for the gRPC API"`
+
+	// wasm
+
+	WasmEnable    bool   `arg:"--wasm" help:"WebSockets to local TCP listeners for WASM (uses --http-addr)"`
+	WasmStaticDir string `arg:"--wasm-static-dir" help:"Directory with static files to serve (optional)"`
 
 	// internal
 
-	Output OutputFunc `arg:"-"`
-	Parent am.Api     `arg:"-"`
+	RotateDbg *ArgsRotateDbg `arg:"-"`
+	Wasm      *ArgsWasm      `arg:"-"`
+	ArpcToDbg *ArgsArpcToDbg `arg:"-"`
+	Graph     *ArgsGraph     `arg:"-"`
+	Output    OutputFunc     `arg:"-"`
+	Parent    am.Api         `arg:"-"`
 	// Machines exposed via --rest. Defaults to the relay machine.
 	RestMachs []am.Api `arg:"-"`
+}
+
+// ArgsGraph configures a NetworkGraph and its optional DB and history graphs.
+type ArgsGraph struct {
+	Addr       string
+	Peers      []string
+	Key        string
+	Id         uint8
+	Db         bool
+	Hist       bool
+	HistShards int
+	HistDir    string
+}
+
+// ResolveCLI translates the inline CLI flags into the programmatic args.
+func (a *CliArgs) ResolveCLI() {
+	if a.DbgEnable {
+		a.RotateDbg = &ArgsRotateDbg{
+			ListenAddr:    a.DbgListenAddr,
+			FwdAddrs:      a.DbgFwdAddrs,
+			FwdReplayMax:  a.DbgFwdReplayMax,
+			IntervalTx:    a.DbgIntervalTx,
+			IntervalTime:  a.DbgIntervalTime,
+			Filename:      a.DbgOutput,
+			Dir:           filepath.Join(a.Dir, "dbg"),
+			OutputMach:    a.DbgOutputMach,
+			OutputClients: a.DbgOutputClients,
+		}
+	}
+	if a.WasmEnable {
+		a.Wasm = &ArgsWasm{
+			ListenAddr:  a.HttpAddr,
+			StaticDir:   a.WasmStaticDir,
+			ReplAddrDir: filepath.Join(a.Dir, "repl"),
+		}
+	}
+	if a.GraphEnable || a.GraphDb || a.GraphHist {
+		a.Graph = &ArgsGraph{
+			Addr:       a.GraphAddr,
+			Peers:      a.GraphPeers,
+			Key:        a.GraphKey,
+			Id:         a.GraphId,
+			Db:         a.GraphDb,
+			Hist:       a.GraphHist,
+			HistShards: a.GraphHistShards,
+			HistDir:    filepath.Join(a.Dir, "history"),
+		}
+	}
+	if a.ArpcToDbgEnable {
+		a.ArpcToDbg = &ArgsArpcToDbg{
+			RpcAddr: a.ArpcToDbgRpcAddr,
+			DbgAddr: a.ArpcToDbgDbgAddr,
+		}
+	}
+}
+
+// AnyEnabled returns true if at least one relay feature is enabled.
+func (a *CliArgs) AnyEnabled() bool {
+	return a.RotateDbg != nil || a.Wasm != nil || a.ArpcToDbg != nil ||
+		a.DbgEnable || a.WasmEnable || a.ArpcToDbgEnable ||
+		a.Rest || a.Grpc || a.GraphEnable || a.GraphDb || a.GraphHist ||
+		a.Graph != nil
 }
 
 // ArgsRotateDbg converts dbg dumps to other formats / versions.

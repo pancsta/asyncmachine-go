@@ -2,7 +2,9 @@ package relay
 
 import (
 	"context"
+	"database/sql"
 	"encoding/gob"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -23,8 +25,14 @@ import (
 	"github.com/soheilhy/cmux"
 	"github.com/teivah/onecontext"
 	"gopkg.in/yaml.v3"
+	"gorm.io/gorm"
 
+	amgraph "github.com/pancsta/asyncmachine-go/pkg/graph"
+	"github.com/pancsta/asyncmachine-go/pkg/graph/gql"
 	amhelp "github.com/pancsta/asyncmachine-go/pkg/helpers"
+	amhist "github.com/pancsta/asyncmachine-go/pkg/history"
+	amhistgorm "github.com/pancsta/asyncmachine-go/pkg/history/gorm"
+	amgrpc "github.com/pancsta/asyncmachine-go/pkg/integrations/grpc"
 	amrest "github.com/pancsta/asyncmachine-go/pkg/integrations/rest"
 	am "github.com/pancsta/asyncmachine-go/pkg/machine"
 	arpc "github.com/pancsta/asyncmachine-go/pkg/rpc"
@@ -63,7 +71,13 @@ type Relay struct {
 	out        types.OutputFunc
 	lastExport time.Time
 	http       *http.Server
+	httpAddr   string
 	rest       *amrest.Server
+	grpc       *amgrpc.Server
+	netGraph   *amgraph.NetworkGraph
+	histGraph  *amgraph.HistoryGraph
+	histDbs    []*gorm.DB
+	histSqlDbs []*sql.DB
 }
 
 var TagRelay = "relay"
@@ -84,7 +98,8 @@ func New(ctx context.Context, args types.CliArgs) (*Relay, error) {
 	}
 
 	r := &Relay{
-		Args: args,
+		Args:    args,
+		HttpMux: http.NewServeMux(),
 
 		lastExport: time.Now(),
 		out:        out,
@@ -121,7 +136,7 @@ func New(ctx context.Context, args types.CliArgs) (*Relay, error) {
 
 // ///// ///// /////
 
-// ///// HANDLERS (COMMON)
+// ///// HANDLERS
 
 // ///// ///// /////
 
@@ -136,6 +151,10 @@ func (r *Relay) StartState(e *am.Event) {
 		r.out("starting relay server on %s\n", cmd.ListenAddr)
 		for _, addr := range cmd.FwdAddrs {
 			r.out("forwarding to %s\n", addr)
+		}
+		if err := os.MkdirAll(cmd.Dir, 0o755); err != nil {
+			r.Mach.EvAddErr(e, err, nil)
+			return
 		}
 		if cmd.OutputMach {
 			_ = os.MkdirAll(filepath.Join(cmd.Dir, "machs"), 0o755)
@@ -168,7 +187,12 @@ func (r *Relay) StartState(e *am.Event) {
 		})
 	}
 
-	if a.Wasm != nil {
+	if a.Graph != nil {
+		r.startGraph(ctx, e)
+	}
+
+	if a.Wasm != nil || a.Rest ||
+		(a.Graph != nil && (a.Graph.Db || a.Graph.Hist)) {
 		r.Mach.Add1(ssR.HttpStarting, nil)
 	}
 
@@ -177,79 +201,25 @@ func (r *Relay) StartState(e *am.Event) {
 	}
 
 	if a.Rest {
-		r.startRest(ctx, e)
+		r.startRest()
+	}
+
+	if a.Grpc {
+		r.startGrpc(ctx, e)
 	}
 }
 
 // TODO StartEnd
 
-// ///// ///// /////
-
-// ///// METHODS (COMMON)
-
-// ///// ///// /////
-
-func (r *Relay) Start(e *am.Event) am.Result {
-	return r.Mach.EvAdd1(e, ssR.Start, nil)
-}
-
-func (r *Relay) Stop(e *am.Event) am.Result {
-	// close the REST API
-	if srv := r.rest; srv != nil {
-		_ = srv.Close()
-		r.rest = nil
-	}
-
-	// disconnect the arpc-to-dbg proxy
-	if c := r.arpcClient; c != nil {
-		if c.NetMach != nil {
-			c.Stop(nil, e, true)
-		}
-		r.arpcClient = nil
-	}
-
-	return r.Mach.EvRemove1(e, ssR.Start, nil)
-}
-
-// ///// ///// /////
-
-// ///// HANDLERS (REST)
-
-// ///// ///// /////
-
-// startRest exposes state machines over the JSON REST API.
-func (r *Relay) startRest(ctx context.Context, e *am.Event) {
-	a := r.Args
-	machs := amhelp.MachGroup(a.RestMachs)
-	if len(machs) == 0 {
-		machs = amhelp.MachGroup{r.Mach}
-	}
-
-	srv := amrest.New(ctx, machs)
-	r.rest = srv
-	r.out("REST API listening on http://%s\n", a.RestAddr)
-
-	r.Mach.Fork(ctx, e, func() {
-		err := srv.ListenAndServe(a.RestAddr)
-		if err != nil && !errors.Is(err, http.ErrServerClosed) {
-			r.Mach.EvAddErr(e, err, nil)
-		}
-	})
-}
-
-// ///// ///// /////
-
-// ///// HANDLERS (WASM)
-
-// ///// ///// /////
-
 var _ = ssR.HttpStarting
+
+// NETWORK
 
 func (r *Relay) HttpStartingState(e *am.Event) {
 	ctx := r.Mach.NewStateCtx(ssR.HttpStarting)
 
-	addr := r.Args.Wasm.ListenAddr
-	r.HttpMux = http.NewServeMux()
+	addr := r.httpListenAddr()
+	r.httpAddr = addr
 	r.http = &http.Server{
 		Addr:    addr,
 		Handler: r.HttpMux,
@@ -270,20 +240,29 @@ func (r *Relay) HttpStartingState(e *am.Event) {
 	})
 }
 
+// httpListenAddr returns the relay HTTP listen address.
+func (r *Relay) httpListenAddr() string {
+	if w := r.Args.Wasm; w != nil && w.ListenAddr != "" {
+		return w.ListenAddr
+	}
+
+	return r.Args.HttpAddr
+}
+
 var _ = ssR.HttpReady
 
 func (r *Relay) HttpReadyState(e *am.Event) {
-	r.out("WASM relay listening on http://%s\n", r.Args.Wasm.ListenAddr)
+	r.out("Relay HTTP listening on http://%s\n", r.httpAddr)
 
 	// addr tag, once the listener is ready
-	if r.Args.Wasm.ListenAddr != "" {
-		amhelp.TagSetOnMach(r.Mach, ssrpc.TagKeyAddr, r.Args.Wasm.ListenAddr)
+	if r.httpAddr != "" {
+		amhelp.TagSetOnMach(r.Mach, ssrpc.TagKeyAddr, r.httpAddr)
 	}
 
 	// static
-	if dir := r.Args.Wasm.StaticDir; dir != "" {
-		r.out("WASM relay serving %s\n", dir)
-		r.HttpMux.Handle("/", http.FileServer(http.Dir(dir)))
+	if w := r.Args.Wasm; w != nil && w.StaticDir != "" {
+		r.out("Relay serving %s\n", w.StaticDir)
+		r.HttpMux.Handle("/", http.FileServer(http.Dir(w.StaticDir)))
 	}
 
 	// TODO opts to selectively disable these
@@ -302,6 +281,11 @@ func (r *Relay) HttpReadyState(e *am.Event) {
 }
 
 func (r *Relay) HttpReadyEnd(e *am.Event) {
+	// close the graph's WebSocket connections when HTTP exits
+	if ng := r.netGraph; ng != nil {
+		_ = ng.CloseHandler()
+	}
+
 	if s := r.http; s != nil {
 		r.Mach.AddErr(s.Close(), nil)
 	}
@@ -533,6 +517,10 @@ func (r *Relay) HandleWsTcpListen(
 		name := id + ".addr"
 		r.Mach.Log("REPL detected, creating %s", name)
 		addrFile = filepath.Join(d, name)
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			r.Mach.EvAddErr(e, err, nil)
+			return
+		}
 		err := os.WriteFile(addrFile, []byte(tcpAddr), 0o644)
 		if err != nil {
 			r.Mach.EvAddErr(e, fmt.Errorf(
@@ -555,11 +543,7 @@ func (r *Relay) HandleWsTcpListen(
 	}, ctx)
 }
 
-// ///// ///// /////
-
-// ///// HANDLERS (DBG)
-
-// ///// ///// /////
+// DBG
 
 var _ = ssR.ClientMsg
 
@@ -704,6 +688,53 @@ func (r *Relay) DisconnectEventState(e *am.Event) {
 		}
 	}
 }
+
+// ///// ///// /////
+
+// ///// METHODS
+
+// ///// ///// /////
+
+func (r *Relay) Start(e *am.Event) am.Result {
+	return r.Mach.EvAdd1(e, ssR.Start, nil)
+}
+
+func (r *Relay) Stop(e *am.Event) am.Result {
+	// close the gRPC API
+	if srv := r.grpc; srv != nil {
+		_ = srv.Close()
+		r.grpc = nil
+	}
+
+	// close the network graph and its HTTP handler
+	if ng := r.netGraph; ng != nil {
+		_ = ng.Close()
+		r.netGraph = nil
+	}
+	r.closeHistory()
+
+	// close the REST API
+	if srv := r.rest; srv != nil {
+		_ = srv.Close()
+		r.rest = nil
+	}
+
+	// disconnect the arpc-to-dbg proxy
+	if c := r.arpcClient; c != nil {
+		if c.NetMach != nil {
+			c.Stop(nil, e, true)
+		}
+		r.arpcClient = nil
+	}
+
+	return r.Mach.EvRemove1(e, ssR.Start, nil)
+}
+
+// ///// ///// /////
+
+// ///// SUBHANDLERS
+
+// ///// ///// /////
 
 // TODO ExportDataState
 func (r *Relay) hExportData() error {
@@ -871,9 +902,189 @@ func (r *Relay) hExportClients() error {
 
 // ///// ///// /////
 
-// ///// METHODS
+// ///// PRIVATE
 
 // ///// ///// /////
+
+// startRest exposes state machines over the JSON REST API at /rest/.
+func (r *Relay) startRest() {
+	srv := amrest.New(r.Mach.Context(), r.restMachs())
+	r.rest = srv
+	handler := http.StripPrefix("/rest", srv.Handler())
+	r.HttpMux.Handle("/rest/", r.authMiddleware(handler.ServeHTTP))
+	r.out("REST API at http://%s/rest/\n", r.httpListenAddr())
+}
+
+// restMachs returns the machines exposed over REST and gRPC.
+func (r *Relay) restMachs() amhelp.MachGroup {
+	if len(r.Args.RestMachs) > 0 {
+		return amhelp.MachGroup(r.Args.RestMachs)
+	}
+
+	return amhelp.MachGroup{r.Mach}
+}
+
+// graphMachs returns the machines mirrored in the NetworkGraph.
+func (r *Relay) graphMachs() amhelp.MachGroup {
+	machs := amhelp.MachGroup{r.Mach}
+	seen := map[string]struct{}{r.Mach.Id(): {}}
+
+	for _, mach := range r.Args.RestMachs {
+		if mach == nil {
+			continue
+		}
+		if _, ok := seen[mach.Id()]; ok {
+			continue
+		}
+		seen[mach.Id()] = struct{}{}
+		machs = append(machs, mach)
+	}
+
+	return machs
+}
+
+// startGrpc exposes state machines over the gRPC API.
+func (r *Relay) startGrpc(ctx context.Context, e *am.Event) {
+	a := r.Args
+	srv := amgrpc.New(ctx, r.restMachs())
+	r.grpc = srv
+	r.out("gRPC API listening on %s\n", a.GrpcAddr)
+
+	r.Mach.Fork(ctx, e, func() {
+		if err := srv.ListenAndServe(a.GrpcAddr); err != nil {
+			r.Mach.EvAddErr(e, err, nil)
+		}
+	})
+}
+
+// startGraph runs a NetworkGraph, optionally with a DB graph and a SQL history
+// graph, exposed over the relay HTTP API at /graph/.
+func (r *Relay) startGraph(ctx context.Context, e *am.Event) {
+	a := r.Args
+	ga := a.Graph
+	if ga == nil {
+		return
+	}
+
+	g, err := amgraph.New(r.Mach)
+	if err != nil {
+		r.Mach.EvAddErr(e, err, nil)
+		return
+	}
+
+	if ga.Hist {
+		histDir := ga.HistDir
+		if histDir == "" {
+			histDir = filepath.Join(a.Dir, "history")
+		}
+		if err := os.MkdirAll(histDir, 0o755); err != nil {
+			r.Mach.EvAddErr(e, err, nil)
+			return
+		}
+
+		shards := max(1, ga.HistShards)
+		dbs := make([]*gorm.DB, 0, shards)
+		for i := range shards {
+			name := filepath.Join(histDir, fmt.Sprintf("hist-%d", i))
+			db, sqlDb, err := amhistgorm.NewDb(name, a.Debug)
+			if err != nil {
+				r.Mach.EvAddErr(e, err, nil)
+				r.closeHistory()
+				return
+			}
+			sqlDb.SetMaxOpenConns(1)
+			dbs = append(dbs, db)
+			r.histDbs = append(r.histDbs, db)
+			r.histSqlDbs = append(r.histSqlDbs, sqlDb)
+		}
+
+		hg, err := amgraph.NewHistoryGraph(g, dbs, amhistgorm.Config{
+			BaseConfig: amhist.BaseConfig{StoreTransitions: true},
+		}, amgraph.HistoryGraphOpts{
+			OnErr: func(err error) {
+				r.Mach.AddErr(err, nil)
+			},
+		})
+		if err != nil {
+			r.Mach.EvAddErr(e, err, nil)
+			r.closeHistory()
+			return
+		}
+		r.histGraph = hg
+	}
+
+	var ngOpts amgraph.NetworkGraphOpts
+	if ga.Db {
+		ngOpts.Db = gql.NewDb(g)
+	}
+	if ga.Key != "" {
+		key, err := hex.DecodeString(ga.Key)
+		if err != nil {
+			r.Mach.EvAddErr(e, fmt.Errorf(
+				"invalid --graph-key, expected 32 bytes hex: %w", err), nil)
+			r.closeHistory()
+			return
+		}
+		if len(key) != 32 {
+			r.Mach.EvAddErr(e, fmt.Errorf(
+				"invalid --graph-key, expected 32 bytes hex, got %d", len(key)), nil)
+			r.closeHistory()
+			return
+		}
+		cr, err := amgraph.NewCipher(ga.Id, key)
+		if err != nil {
+			r.Mach.EvAddErr(e, err, nil)
+			r.closeHistory()
+			return
+		}
+		ngOpts.Cipher = cr
+	}
+
+	ng, err := amgraph.NewNetworkGraph(ctx, ga.Addr, g, ngOpts)
+	if err != nil {
+		r.Mach.EvAddErr(e, err, nil)
+		r.closeHistory()
+		return
+	}
+	r.netGraph = ng
+
+	for _, mach := range r.graphMachs() {
+		if _, err := ng.TraceMach(mach); err != nil {
+			r.Mach.EvAddErr(e, err, nil)
+		}
+	}
+	for _, peer := range ga.Peers {
+		if peer != "" {
+			ng.EmitToAddr(peer)
+		}
+	}
+
+	if ga.Db || ga.Hist {
+		h, err := ng.NewHandler(amgraph.DbServerOpts{
+			ApiKeys: a.AllowedPubKeys,
+		})
+		if err != nil {
+			r.Mach.EvAddErr(e, err, nil)
+			return
+		}
+		r.HttpMux.Handle("/graph/", http.StripPrefix("/graph", h))
+	}
+
+	r.out("NetworkGraph listening on udp://%s\n", ng.Addr)
+}
+
+// closeHistory closes the history graph and its SQL shards.
+func (r *Relay) closeHistory() {
+	if hg := r.histGraph; hg != nil {
+		_ = hg.Close()
+		r.histGraph = nil
+	}
+	for _, db := range r.histSqlDbs {
+		_ = db.Close()
+	}
+	r.histSqlDbs = nil
+	r.histDbs = nil
+}
 
 func (r *Relay) msgsCount() int {
 	count := 0
@@ -920,4 +1131,64 @@ func (r *Relay) authMiddleware(next http.HandlerFunc) http.HandlerFunc {
 		}
 		next(w, req)
 	}
+}
+
+// startArpcToDbg connects an aRPC client to the server and proxies the client's
+// NetMach telemetry to am-dbg. The client is created without a local schema
+// definition, so the remote schema (including relations) is synced from the
+// aRPC server during the hello handshake.
+func (r *Relay) startArpcToDbg(
+	ctx context.Context, e *am.Event, cmd *types.ArgsArpcToDbg,
+) {
+	r.out("connecting to aRPC %s, telemetry to %s\n", cmd.RpcAddr, cmd.DbgAddr)
+
+	// no local schema, the remote one is synced via the hello handshake
+	client, err := arpc.NewClient(ctx, cmd.RpcAddr, "arpc-to-dbg", nil,
+		&arpc.ClientOpts{
+			Parent: r.Mach,
+			// prevent env-based auto-attach to AM_DBG_ADDR
+			DebugDisable: true,
+		})
+	if err != nil {
+		r.Mach.EvAddErr(e, err, nil)
+		return
+	}
+	r.arpcClient = client
+
+	client.Start(nil)
+
+	r.Mach.Go(ctx, func() {
+		select {
+		case <-client.Mach.When1(ssrpc.ClientStates.Ready, ctx):
+			if client.Mach.Not1(ssrpc.ClientStates.Ready) {
+				return // expired
+			}
+		case <-client.Mach.When1(ssrpc.ClientStates.ConnRetryFailed, ctx):
+			err := errors.New("aRPC connection failed")
+			r.Mach.EvAddErr(e, err, nil)
+			r.Mach.EvRemove1(e, ssR.Start, nil)
+			return
+		case <-ctx.Done():
+			return
+		}
+
+		// Attach after the handshake, when the machines are idle: the NetMach
+		// state names and schema are only populated then, and the dbg tracer
+		// sends the schema once on MachineInit. This way am-dbg receives the
+		// remote schema with rels. Attaching earlier would race with the
+		// machines' queue processing.
+		if client.NetMach == nil {
+			r.Mach.EvAddErr(e, errors.New("aRPC netmach missing"), nil)
+			return
+		}
+		logLvl := am.LogOps
+		for _, mach := range []am.Api{r.Mach, client.Mach, client.NetMach} {
+			if err := amhelp.MachDebug(mach, cmd.DbgAddr, logLvl, false,
+				amhelp.SemConfigEnv(true)); err != nil {
+				r.Mach.EvAddErr(e, err, nil)
+				return
+			}
+		}
+		r.out("connected, streaming telemetry to %s\n", cmd.DbgAddr)
+	})
 }
