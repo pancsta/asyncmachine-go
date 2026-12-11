@@ -26,7 +26,7 @@ func parseStateNames(
 	v reflect.Value, names *S, group string, groups map[string][]int,
 	order *[]string, prefix string,
 ) {
-	if group != "StatesBase" {
+	if group != "StatesBase" && prefix == "" {
 		groups[group] = []int{}
 		*order = append(*order, group)
 	}

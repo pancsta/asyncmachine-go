@@ -901,7 +901,7 @@ func (m *Machine) time(states S) Time {
 	return ret
 }
 
-// Url returns the currnet URL of the machine, with either the transition,
+// Url returns the current URL of the machine, with either the transition,
 // machine time, or both.
 func (m *Machine) Url(incTime bool) string {
 	// TODO move to API v0.20
