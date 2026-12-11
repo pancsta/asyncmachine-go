@@ -3137,6 +3137,111 @@ func TestWhenQueueEnds(t *testing.T) {
 	<-m.WhenDisposed()
 }
 
+// TestQueueFork
+type TestForkQueueGrowthHandlers struct {
+	*ExceptionHandler
+	counter      atomic.Int32
+	total        int32
+	blockAt      int32
+	blockReached chan struct{}
+	release      chan struct{}
+	done         chan struct{}
+}
+
+func (h *TestForkQueueGrowthHandlers) AState(e *Event) {
+	n := h.counter.Add(1)
+	if n == h.blockAt {
+		close(h.blockReached)
+		<-h.release
+	}
+	if n == h.total {
+		close(h.done)
+		return
+	}
+	e.Machine().Add1("A", nil)
+}
+
+func TestQueueFork(t *testing.T) {
+	if os.Getenv(EnvAmTestDbgAddr) == "" {
+		t.Parallel()
+	}
+	// init
+	m := New(context.Background(), Schema{
+		"A": {Multi: true},
+	}, nil)
+	m.HandlerTimeout = 2 * time.Second
+	m.QueueFork = 2
+
+	h := &TestForkQueueGrowthHandlers{
+		total:        10,
+		blockAt:      3,
+		blockReached: make(chan struct{}),
+		release:      make(chan struct{}),
+		done:         make(chan struct{}),
+	}
+	_, err := m.HandlersBindMaps(nil, map[string]HandlerFinal{
+		"AState": h.AState,
+	})
+	assert.NoError(t, err)
+
+	// Add A, which keeps re-adding itself. The call has to return after
+	// QueueFork items, even though the queue keeps > 0.
+	addDone := make(chan Result, 1)
+	go func() {
+		addDone <- m.Add1("A", nil)
+	}()
+	select {
+	case res := <-addDone:
+		assert.Equal(t, Executed, res)
+	case <-time.After(500 * time.Millisecond):
+		t.Fatal("Add1 blocked on a growing queue")
+	}
+
+	// the 3rd item blocks in the background
+	select {
+	case <-h.blockReached:
+	case <-time.After(time.Second):
+		t.Fatal("the queue was not handed over")
+	}
+	close(h.release)
+
+	select {
+	case <-h.done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the queue did not drain")
+	}
+	assert.Equal(t, int32(10), h.counter.Load())
+	assert.True(t, m.Is1(StateException))
+
+	// dispose
+	m.Dispose()
+	<-m.WhenDisposed()
+}
+
+func TestQueueSkip(t *testing.T) {
+	if os.Getenv(EnvAmTestDbgAddr) == "" {
+		t.Parallel()
+	}
+
+	m := NewNoRels(t, nil)
+	m.QueueSkip.Store(2)
+
+	assert.Equal(t, Canceled, m.Add1("A", nil))
+	assert.False(t, m.Is1("A"))
+	assert.Equal(t, int32(1), m.QueueSkip.Load())
+
+	assert.Equal(t, Canceled, m.Add1("B", nil))
+	assert.False(t, m.Is1("B"))
+	assert.Equal(t, int32(0), m.QueueSkip.Load())
+
+	// the next mutation is not skipped
+	assert.Equal(t, Executed, m.Add1("C", nil))
+	assert.True(t, m.Is1("C"))
+
+	m.Dispose()
+	<-m.WhenDisposed()
+}
+
 // TestWhenQueue
 type TestWhenQueueHandlers struct {
 	*ExceptionHandler

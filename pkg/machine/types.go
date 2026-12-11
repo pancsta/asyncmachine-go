@@ -783,6 +783,9 @@ var (
 	// ErrNestedEval indicated an eval called in another eval or directly inside a
 	// transition handler's body.
 	ErrNestedEval = errors.New("eval nested in handler or eval")
+	// ErrQueueFork indicates that the queue processing was forked to a new
+	// goroutine after reaching [Machine.QueueFork].
+	ErrQueueFork = errors.New("queue fork")
 )
 
 func (r Result) String() string {
