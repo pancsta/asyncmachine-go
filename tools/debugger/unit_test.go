@@ -899,7 +899,8 @@ func TestJsonlCtxLineLimit(t *testing.T) {
 	require.NoError(t, d.hInitJsonlCtx(d.params))
 	defer func() { _ = d.jsonlCtx.close() }()
 
-	require.NoError(t, d.jsonlCtx.writeChunk(context.Background(), "ctx://mach-1/Bar/2"))
+	require.NoError(t, d.jsonlCtx.writeChunk(
+		context.Background(), "ctx://mach-1/Bar/2"))
 	got, err := os.ReadFile(out)
 	require.NoError(t, err)
 	offsets := jsonlOffsets(lines)
@@ -945,7 +946,8 @@ func TestJsonlCtxInstanceReset(t *testing.T) {
 	lines = append(lines, appended...)
 
 	offsets := jsonlOffsets(lines)
-	require.NoError(t, d.jsonlCtx.writeChunk(context.Background(), "ctx://mach-1/Bar/0"))
+	require.NoError(t, d.jsonlCtx.writeChunk(
+		context.Background(), "ctx://mach-1/Bar/0"))
 	got, err := os.ReadFile(out)
 	require.NoError(t, err)
 	assert.Equal(t, strings.Join([]string{
@@ -954,7 +956,8 @@ func TestJsonlCtxInstanceReset(t *testing.T) {
 	}, "\n")+"\n", string(got))
 
 	// refs of other machines survive a reset of mach-1
-	require.NoError(t, d.jsonlCtx.writeChunk(context.Background(), "ctx://mach-2/Bar/1"))
+	require.NoError(t, d.jsonlCtx.writeChunk(
+		context.Background(), "ctx://mach-2/Bar/1"))
 	got, err = os.ReadFile(out)
 	require.NoError(t, err)
 	assert.Equal(t, jsonlWithFields(lines[2], offsets[2], 2)+"\n", string(got))
@@ -992,7 +995,8 @@ func TestJsonlCtxInitializedCutoff(t *testing.T) {
 	lines = append(lines, appended...)
 
 	offsets := jsonlOffsets(lines)
-	require.NoError(t, d.jsonlCtx.writeChunk(context.Background(), "ctx://mach-1/LaygenStart/1"))
+	require.NoError(t, d.jsonlCtx.writeChunk(
+		context.Background(), "ctx://mach-1/LaygenStart/1"))
 	got, err := os.ReadFile(out)
 	require.NoError(t, err)
 	assert.Equal(t, jsonlWithFields(lines[2], offsets[2], 2)+"\n", string(got))
@@ -1008,7 +1012,9 @@ func TestJsonlCtx(t *testing.T) {
 		`{"msg":"generic","ctx":"ctx://mach-1/Bar/2"}`,
 		`{"msg":"target-a","mach_ctx":"ctx://mach-1/Bar/2"}`,
 		`{"msg":"continuation"}`,
-		`{"msg":"verbose","mach_ctx":"ctx://mach-1/Bar/2","mach_tx":"mach://mach-1/tx-1?t=5","mach_log":"mach://mach-1?t=5"}`,
+		`{"msg":"verbose","mach_ctx":"ctx://mach-1/Bar/2",` +
+			`"mach_tx":"mach://mach-1/tx-1?t=5",` +
+			`"mach_log":"mach://mach-1?t=5"}`,
 		`{"msg":"other-state","mach_ctx":"ctx://mach-1/Baz/2"}`,
 		`{"msg":"after","mach_ctx":"ctx://mach-1/Bar/4"}`,
 		`{"msg":"other-mach","mach_ctx":"ctx://mach-2/Bar/2"}`,
@@ -1034,37 +1040,43 @@ func TestJsonlCtx(t *testing.T) {
 	}, "\n") + "\n"
 	wantBaz := jsonlWithFields(lines[5], offsets[5], 5) + "\n"
 
-	require.NoError(t, d.jsonlCtx.writeChunk(context.Background(), "ctx://mach-1/Bar/2"))
+	require.NoError(t, d.jsonlCtx.writeChunk(
+		context.Background(), "ctx://mach-1/Bar/2"))
 	got, err := os.ReadFile(out)
 	require.NoError(t, err)
 	assert.Equal(t, wantChunk, string(got))
 
 	// another state only returns lines with that state
-	require.NoError(t, d.jsonlCtx.writeChunk(context.Background(), "ctx://mach-1/Baz/2"))
+	require.NoError(t, d.jsonlCtx.writeChunk(
+		context.Background(), "ctx://mach-1/Baz/2"))
 	got, err = os.ReadFile(out)
 	require.NoError(t, err)
 	assert.Equal(t, wantBaz, string(got))
 
 	// a missing state at an existing tick is not enough
-	require.NoError(t, d.jsonlCtx.writeChunk(context.Background(), "ctx://mach-1/Nope/2"))
+	require.NoError(t, d.jsonlCtx.writeChunk(
+		context.Background(), "ctx://mach-1/Nope/2"))
 	got, err = os.ReadFile(out)
 	require.NoError(t, err)
 	assert.Empty(t, got)
 
 	// a missing tick falls back to the closest logged tick for the state
-	require.NoError(t, d.jsonlCtx.writeChunk(context.Background(), "ctx://mach-1/Bar/99"))
+	require.NoError(t, d.jsonlCtx.writeChunk(
+		context.Background(), "ctx://mach-1/Bar/99"))
 	got, err = os.ReadFile(out)
 	require.NoError(t, err)
 	assert.Equal(t, wantChunk, string(got))
 
 	// state selection without a tick falls back to the latest logged tick
-	require.NoError(t, d.jsonlCtx.writeChunk(context.Background(), "ctx://mach-1/Bar/0"))
+	require.NoError(t, d.jsonlCtx.writeChunk(
+		context.Background(), "ctx://mach-1/Bar/0"))
 	got, err = os.ReadFile(out)
 	require.NoError(t, err)
 	assert.Equal(t, wantChunk, string(got))
 
 	// no state selection clears the output too
-	require.NoError(t, d.jsonlCtx.writeChunk(context.Background(), "ctx://mach-1/Bar/2"))
+	require.NoError(t, d.jsonlCtx.writeChunk(
+		context.Background(), "ctx://mach-1/Bar/2"))
 	require.NoError(t, d.jsonlCtx.writeChunk(context.Background(), ""))
 	got, err = os.ReadFile(out)
 	require.NoError(t, err)
@@ -1078,7 +1090,8 @@ func TestJsonlCtx(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, f.Close())
 
-	require.NoError(t, d.jsonlCtx.writeChunk(context.Background(), "ctx://mach-1/Bar/7"))
+	require.NoError(t, d.jsonlCtx.writeChunk(
+		context.Background(), "ctx://mach-1/Bar/7"))
 	got, err = os.ReadFile(out)
 	require.NoError(t, err)
 	appendedOffset := offsets[len(offsets)-1] + int64(len(lines[len(lines)-1])+1)
@@ -1111,7 +1124,8 @@ func TestJsonlCtxBinarySearch(t *testing.T) {
 	require.NoError(t, d.hInitJsonlCtx(d.params))
 	defer func() { _ = d.jsonlCtx.close() }()
 
-	require.NoError(t, d.jsonlCtx.writeChunk(context.Background(), "ctx://mach-1/Bar/500"))
+	require.NoError(t, d.jsonlCtx.writeChunk(
+		context.Background(), "ctx://mach-1/Bar/500"))
 	got, err := os.ReadFile(out)
 	require.NoError(t, err)
 	gotLines := strings.Split(strings.TrimSuffix(string(got), "\n"), "\n")

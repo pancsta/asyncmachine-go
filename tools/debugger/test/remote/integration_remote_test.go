@@ -111,7 +111,7 @@ func TestTailModeRemote(t *testing.T) {
 
 	// fixture machine
 	mach := utils.NewRels(t, nil)
-	amhelpt.MachDebug(t, mach, amDbgAddr, logLvl, true)
+	// amhelpt.MachDebug(t, mach, amDbgAddr, logLvl, true)
 
 	// connect to the worker as a new telemetry client
 	mach.SemLogger().SetLevel(am.LogOps)

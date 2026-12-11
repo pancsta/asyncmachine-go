@@ -1,5 +1,7 @@
 package debugger
 
+// TODO refac to a tree
+
 import (
 	"context"
 	"maps"
