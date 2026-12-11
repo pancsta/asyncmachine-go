@@ -1315,7 +1315,7 @@ type recoveryData struct {
 // ArgsBase:
 // - err error: The error that caused the StateException state.
 // - panic *ExceptionArgsPanic: Optional details about the panic.
-func (eh *ExceptionHandler) ExceptionState(e *Event) {
+func (_ *ExceptionHandler) ExceptionState(e *Event) {
 	// TODO handle ErrHandlerTimeout to ErrHandlerTimeoutState (if present)
 
 	args := ParseArgs[AException](e.Args)
@@ -1350,6 +1350,14 @@ func (eh *ExceptionHandler) ExceptionState(e *Event) {
 		// no stack trace
 		mach.log(LogChanges, "[error:%s] %s (%s)", mutType,
 			j(args.Panic.CalledStates), err)
+	}
+}
+
+// ExceptionHandlerFinals returns a finals map for [ExceptionHandler], useful
+// with [Machine.HandlersBindMaps] in no-reflection builds.
+func ExceptionHandlerFinals(h *ExceptionHandler) map[string]HandlerFinal {
+	return map[string]HandlerFinal{
+		StateException + SuffixState: h.ExceptionState,
 	}
 }
 

@@ -1,4 +1,4 @@
-//go:build !tinygo
+//go:build !tinygo && !noreflect
 
 // Package states provides reusable state definitions.
 //
@@ -13,13 +13,6 @@ package states
 import (
 	am "github.com/pancsta/asyncmachine-go/pkg/machine"
 	. "github.com/pancsta/asyncmachine-go/pkg/states/global"
-)
-
-var (
-	// TagRepl tags states which are safe to invoke via REPL.
-	TagRepl = "repl"
-	// TagArgs tags states which aceepts arguments.
-	TagArgs = "args"
 )
 
 // BasicStatesDef contains all the basic states.

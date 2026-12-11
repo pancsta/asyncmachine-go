@@ -89,6 +89,13 @@ type HandlerNegotiation func(e *Event) bool
 // partial acceptance.
 type HandlerNegotiationPartial func(e *Event) S
 
+// StateMutations contains states directly added and removed by transition
+// handlers, grouped by the handler's source state.
+type StateMutations struct {
+	Add    map[string]S
+	Remove map[string]S
+}
+
 // HandlerDispose is a machine disposal handler func signature.
 type HandlerDispose func(id string, ctx context.Context)
 

@@ -12,6 +12,7 @@ import (
 
 	"github.com/alexflint/go-arg"
 	"github.com/joho/godotenv"
+
 	"github.com/pancsta/asyncmachine-go/internal/utils"
 	"github.com/pancsta/asyncmachine-go/tools/generator"
 	"github.com/pancsta/asyncmachine-go/tools/generator/cli"
@@ -127,6 +128,23 @@ func genStatesFile(ctx context.Context, params *cli.SchemaParams) error {
 			return err
 		}
 		fmt.Printf("Generated %s\n", name)
+
+		// save noreflect generators
+		if params.NoReflect {
+			importPath, err := generator.PackageImportPath(".")
+			if err != nil {
+				return err
+			}
+			if err := os.MkdirAll("gen", 0o755); err != nil {
+				return err
+			}
+			genFile := []byte(generator.GenSchemaGenFile(importPath, gen.Name))
+			err = os.WriteFile(filepath.Join("gen", "gen.go"), genFile, 0666)
+			if err != nil {
+				return err
+			}
+			fmt.Println("Generated gen/gen.go")
+		}
 
 		// save utils
 		if !params.Global && params.Utils {

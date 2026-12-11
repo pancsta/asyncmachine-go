@@ -1248,6 +1248,7 @@ func TestStarter_WithStart(t *testing.T) {
 		Handlers:    true,
 		Args:        true,
 		Path:        "starter-kit",
+		NoReflect:   true,
 	}
 
 	files, err := GenStarterFiles(ctx, params)
@@ -1255,10 +1256,16 @@ func TestStarter_WithStart(t *testing.T) {
 
 	// Check files created
 	assert.Contains(t, files, "states/ss_starter.go")
+	assert.Contains(t, files, "states/gen/gen.go")
 	assert.Contains(t, files, "starter.go")
 	assert.Contains(t, files, "starter_test.go")
 	assert.Contains(t, files, "handlers.go")
 	assert.Contains(t, files, "go.mod")
+
+	assert.Contains(t, files["states/ss_starter.go"], "//go:build !tinygo && !noreflect")
+	assert.Contains(t, files["states/gen/gen.go"], "ss.StarterStates")
+	assert.Contains(t, files["states/gen/gen.go"],
+		"github.com/pancsta/asyncmachine-go/tools/generator/testdata/starter/states")
 
 	// Verify starter_test.go tests Start
 	assert.Contains(t, files["starter_test.go"], "func TestStart(t *testing.T)")
@@ -1317,6 +1324,8 @@ func TestStarter_WithoutStart(t *testing.T) {
 
 	// Check files created
 	assert.Contains(t, files, "states/ss_worker.go")
+	assert.NotContains(t, files, "states/gen/gen.go")
+	assert.NotContains(t, files["states/ss_worker.go"], "//go:build")
 	assert.Contains(t, files, "worker.go")
 	assert.Contains(t, files, "worker_test.go")
 	assert.Contains(t, files, "handlers.go")
