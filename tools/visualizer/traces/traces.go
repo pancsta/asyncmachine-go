@@ -4,6 +4,7 @@ import (
 	"context"
 	_ "embed"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -52,9 +53,9 @@ var pageHtml string
 var stateUpdateTraces = "UpdateTraces"
 
 // NewPage creates a live trace page served under prefix. A new set of demo
-// spans is generated periodically.
+// spans is generated periodically. netDiff enables livepage HTML diffing.
 func NewPage(
-	ctx context.Context, mach *am.Machine, prefix string,
+	ctx context.Context, mach *am.Machine, prefix string, netDiff bool,
 ) (*livepage.Page[*View], error) {
 	view := &View{mach: mach, Zoom: 5}
 
@@ -64,7 +65,8 @@ func NewPage(
 		},
 		Debounce: 50 * time.Millisecond,
 		Prefix:   prefix,
-		DiffHtml: true,
+		DiffHtml: netDiff,
+		DiffDom:  true,
 	})
 	if err != nil {
 		return nil, err
@@ -89,6 +91,10 @@ type View struct {
 	currMTime uint64
 	colors    map[string]string
 	query     string
+	selected  string
+
+	onStateClick func(state string)
+	onTimeClick  func(machTime uint64)
 }
 
 func (u *View) Mach() *am.Machine {
@@ -110,6 +116,21 @@ func (u *View) SetCurrentTime(ticks uint64) {
 	u.currMTime = ticks
 }
 
+// SetSelectedState sets the currently selected state to highlight.
+func (u *View) SetSelectedState(state string) {
+	u.selected = state
+}
+
+// SetOnStateClick sets the handler for clicking a state row.
+func (u *View) SetOnStateClick(fn func(state string)) {
+	u.onStateClick = fn
+}
+
+// SetOnTimeClick sets the handler for clicking the timeline.
+func (u *View) SetOnTimeClick(fn func(machTime uint64)) {
+	u.onTimeClick = fn
+}
+
 func (u *View) stateColor(state string) string {
 	if color, ok := u.colors[state]; ok && color != "" {
 		return color
@@ -121,13 +142,19 @@ func (u *View) Render() UI {
 	min, max := u.spanRange()
 	rows := make([]UI, len(u.spans))
 	for i, span := range u.visibleSpans() {
-		rows[i] = Div().Class("row").Body(
+		class := "row"
+		if u.selected != "" && span.State == u.selected {
+			class += " selected"
+		}
+		rows[i] = Div().Class(class).Body(
 			u.traceLabel(span),
 			u.traceSpanCell(span, min, max),
 		)
 	}
 
-	body := Div().Class("rows")
+	body := Div().Class("rows").
+		OnClick(u.rowsClick).
+		OnInput(u.rowsInput)
 	if len(rows) == 0 {
 		body = body.Body(Div().Class("empty").Textf("No spans match %q.", u.query))
 	} else {
@@ -209,9 +236,10 @@ func (u *View) traceLabel(trace StateTrace) UI {
 	color := u.stateColor(trace.State)
 	return Div().
 		Class("state").
+		ID("st-%s", trace.State).
 		Body(Div().Class("state-body").Body(
 			Div().Class("state-head").Body(
-				Span().Class("name").Style("color", color).Text(trace.State),
+				Span().Class("name").Style("color", "%s", color).Text(trace.State),
 			),
 		))
 }
@@ -234,13 +262,56 @@ func (u *View) traceSpanCell(trace StateTrace, min, max uint64) UI {
 					"width":      fmt.Sprintf("%.4f%%", duration),
 					"background": "gray",
 				}).
-				Title(spanTitle(trace.State, span))
+				Title("%s", spanTitle(trace.State, span))
 		}),
 		If(nowLine, func() UI {
 			return Div().
 				Class("now-line").
-				Style("left", fmt.Sprintf("%.4f%%", now))
-		}))
+				Style("left", "%.4f%%", now)
+		}),
+		u.timelineRange())
+}
+
+func (u *View) timelineRange() UI {
+	return Input().
+		Type("range").
+		Class("timeline-range").
+		Min(0).Max(100).Step(0.1).Value(0).
+		Title("Jump to machine time")
+}
+
+// rowsClick delegates state row clicks for all rows, avoiding per-row handler
+// closures which can go stale in DOM diff mode.
+func (u *View) rowsClick(_ Context, e Event) {
+	if state := stateFromPath(e.Data["path"]); state != "" &&
+		u.onStateClick != nil {
+
+		u.onStateClick(state)
+	}
+}
+
+// rowsInput delegates timeline input events for all rows.
+func (u *View) rowsInput(_ Context, e Event) {
+	pct, err := strconv.ParseFloat(e.Data["value"], 64)
+	if err != nil || u.onTimeClick == nil {
+		return
+	}
+	min, max := u.spanRange()
+	u.onTimeClick(timeAtPercent(min, max-min, pct))
+}
+
+// stateFromPath extracts the state name from a stable row ID in a DOM path.
+func stateFromPath(path string) string {
+	const marker = "#st-"
+	i := strings.LastIndex(path, marker)
+	if i < 0 {
+		return ""
+	}
+	name := path[i+len(marker):]
+	if j := strings.IndexAny(name, " >."); j >= 0 {
+		name = name[:j]
+	}
+	return name
 }
 
 // ///// ///// /////
@@ -256,6 +327,17 @@ func spanCellBarVars(
 	start := float64(span.Start-min) / float64(total) * 100
 	duration := float64(span.End-span.Start) / float64(total) * 100
 	return span, start, duration
+}
+
+// timeAtPercent maps a 0-100 timeline position to machine time.
+func timeAtPercent(min, total uint64, pct float64) uint64 {
+	if pct <= 0 {
+		return min
+	}
+	if pct >= 100 {
+		return min + total
+	}
+	return min + uint64(float64(total)*pct/100)
 }
 
 func (u *View) spanRange() (uint64, uint64) {

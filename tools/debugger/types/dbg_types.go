@@ -92,6 +92,8 @@ type Params struct {
 	UiSsh      bool `arg:"--ui-ssh" help:"Enable the SSH UI on port --listen-addr +2 (EXPERIMENTAL)"`
 	UiLivepage bool `arg:"--ui-livepage" help:"Enable headless livepage HTML mode at /livepage on --listen-addr +1 (requires --ui-web) (EXPERIMENTAL)" default:"true"`
 	UiWeb      bool `arg:"--ui-web" default:"true" help:"Start a web server for --dir and diagrams on --listen-addr +1"`
+	// TracesNetDiff enables livepage HTML diffing for /traces.
+	TracesNetDiff bool `arg:"--traces-netdiff" help:"Send HTML diffs instead of full documents for /traces (EXPERIMENTAL)"`
 
 	// view
 

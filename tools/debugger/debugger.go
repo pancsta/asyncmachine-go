@@ -371,11 +371,30 @@ func New(ctx context.Context, p types.Params) (*Debugger, error) {
 	}
 
 	if d.params.UiWeb {
-		d.tracePage, err = traces.NewPage(ctx, mach, "/traces")
+		d.tracePage, err = traces.NewPage(
+			ctx, mach, "/traces", d.params.TracesNetDiff)
 		if err != nil {
 			d.screenMux.Fini()
 			return nil, err
 		}
+		d.tracePage.Compo().SetOnStateClick(func(state string) {
+			d.Mach.Add1(ss.StateNameSelected, Pass(&A{State: state}))
+		})
+		d.tracePage.Compo().SetOnTimeClick(func(machTime uint64) {
+			if d.C == nil {
+				return
+			}
+			id := d.C.Id
+			if machTime == 0 {
+				machTime = 1
+			}
+			// TODO find filtered tx around this time value (time may not
+			// exist, find the closest one)
+			go d.GoToMachAddress(&types.MachAddress{
+				MachId:   id,
+				MachTime: machTime,
+			}, false, true)
+		})
 	}
 
 	// logging
@@ -993,7 +1012,9 @@ func (d *Debugger) GoToMachAddress(
 	mach := d.Mach
 
 	// select the target mach, if not selected
-	if d.C == nil || d.C.Id != addr.MachId {
+	// TODO race
+	c := d.C
+	if c == nil || c.Id != addr.MachId {
 		// TODO extract as amhelp.WhenNextActive
 		if mach.Is1(ss.ClientSelected) {
 			// TODO next active in ()
@@ -1025,25 +1046,29 @@ func (d *Debugger) GoToMachAddress(
 		mach.Add1(ss.ScrollToTx, Pass(scrollArgs))
 
 	} else if addr.MachTime != 0 {
-		tx := d.C.Tx(d.C.TxAtMachTime(addr.MachTime))
+		txIdx := d.C.TxAtMachTime(addr.MachTime)
+		tx := d.C.Tx(txIdx)
+		if tx == nil {
+			return false
+		}
 		mach.Add1(ss.ScrollToTx, Pass(&A{
 			TxId: tx.ID,
 		}))
 
 	} else if !addr.HumanTime.IsZero() {
-		tx := d.C.Tx(d.C.TxAtHTime(addr.HumanTime))
+		tx := c.Tx(c.TxAtHTime(addr.HumanTime))
 		mach.Add1(ss.ScrollToTx, Pass(&A{
 			TxId: tx.ID,
 		}))
 
 	} else if addr.QueueTick != 0 {
-		tx := d.C.Tx(d.C.TxAtQueueTick(addr.QueueTick))
+		tx := c.Tx(c.TxAtQueueTick(addr.QueueTick))
 		mach.Add1(ss.ScrollToTx, Pass(&A{
 			TxId: tx.ID,
 		}))
 
 	} else if addr.IsCtx && addr.State != "" {
-		tx := d.C.Tx(d.C.TxAtStateTick(addr.State, addr.StateTick))
+		tx := c.Tx(c.TxAtStateTick(addr.State, addr.StateTick))
 		if tx != nil {
 			mach.Add1(ss.ScrollToTx, Pass(&A{
 				TxId: tx.ID,
@@ -1066,20 +1091,20 @@ func (d *Debugger) GoToMachAddress(
 		// TODO fix group IDs, merge with SetGroupState
 		d.Mach.Eval("GoToMachAddress", func() {
 			label := ""
-			for l := range d.C.MsgStruct.Groups {
+			for l := range c.MsgStruct.Groups {
 				if types.NormalizeGroupName(l) == types.NormalizeGroupName(addr.Group) {
 					label = l
 					break
 				}
 			}
 			d.selectedGroup.Store(&label)
-			d.C.SelectedGroup = label
+			c.SelectedGroup = label
 			d.hBuildSchemaTree()
 			d.hUpdateSchemaTree()
 			d.hUpdateTreeGroups()
 			d.Mach.Add(am.S{ss.ToolToggled, ss.UpdateLogScheduled}, Pass(&A{
 				FilterTxs:     true,
-				LogRebuildEnd: len(d.C.MsgTxs),
+				LogRebuildEnd: len(c.MsgTxs),
 			}))
 		}, nil)
 	} else {
@@ -3295,6 +3320,7 @@ func (d *Debugger) hUpdateTraces(ctx context.Context) {
 	}
 	spans := d.hBuildTraceSpans(ctx)
 	d.tracePage.Compo().SetCurrentTime(cur)
+	d.tracePage.Compo().SetSelectedState(*d.selectedState.Load())
 	d.tracePage.Compo().SetStateColors(d.hTraceStateColors())
 	d.tracePage.Compo().SetSpans(spans)
 	d.tracePage.HRefresh()

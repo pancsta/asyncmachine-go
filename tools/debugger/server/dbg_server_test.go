@@ -341,3 +341,25 @@ func TestTxAtStateTick(t *testing.T) {
 	assert.Equal(t, 3, c.TxAtStateTick("Foo", 6), "closest later transition")
 	assert.Equal(t, -1, c.TxAtStateTick("Unknown", 1))
 }
+
+func TestTxAtMachTime(t *testing.T) {
+	t.Parallel()
+
+	c := server.NewClient("connId", &dbg.DbgMsgStruct{ID: "mach-1"})
+	assert.Equal(t, -1, c.TxAtMachTime(1), "no transitions")
+
+	c.MsgTxsParsed = []*types.MsgTxParsed{
+		{TimeSum: 100},
+		{TimeSum: 200},
+		{TimeSum: 2_000},
+		{TimeSum: 3_000},
+	}
+
+	assert.Equal(t, 0, c.TxAtMachTime(50), "before first")
+	assert.Equal(t, 0, c.TxAtMachTime(100), "exact first")
+	assert.Equal(t, 0, c.TxAtMachTime(150), "tie goes to earlier")
+	assert.Equal(t, 2, c.TxAtMachTime(1_582), "closest later transition")
+	assert.Equal(t, 2, c.TxAtMachTime(2_000), "exact middle")
+	assert.Equal(t, 2, c.TxAtMachTime(2_200), "closest earlier transition")
+	assert.Equal(t, 3, c.TxAtMachTime(4_000), "after last")
+}
