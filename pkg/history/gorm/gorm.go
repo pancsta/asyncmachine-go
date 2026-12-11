@@ -1020,34 +1020,86 @@ func (m *Memory) checkGc() {
 	}
 
 	go func() {
-		timeDb := gorm.G[Time](m.Db)
-		_, err := timeDb.
-			Where("machine_id = ?", m.machRec.ID).
-			Where("id NOT IN (?)", timeDb.
-				Select("id").
-				Where("machine_id = ?", m.machRec.ID).
-				Order("id DESC").
-				Limit(m.Cfg.MaxRecords)).
-			Delete(m.Ctx)
-		if err != nil {
-			m.onErr(nofmt.Errorf("failed to GC times: %w", err))
-		}
+		// re-enable GC, even on panic
+		defer m.GcInProgress.Store(false)
 
-		// GC ticks of the times just removed above
-		tickDb := gorm.G[Tick](m.Db)
-		_, err = tickDb.
-			Where("machine_id = ?", m.machRec.ID).
-			Where("time_id NOT IN (?)", timeDb.
-				Select("id").
-				Where("machine_id = ?", m.machRec.ID)).
-			Delete(m.Ctx)
+		machId := m.machRec.ID
+		err := m.retryBusy(func() error {
+			return m.gcOnce(m.Ctx, machId)
+		})
 		if err != nil {
-			m.onErr(nofmt.Errorf("failed to GC ticks: %w", err))
+			m.onErr(nofmt.Errorf("failed to GC history: %w", err))
+			return
 		}
 
 		m.SavedGc.Store(m.Saved.Load())
-		m.GcInProgress.Store(false)
 	}()
+}
+
+// gcOnce removes history records over [Config.MaxRecords] in a single
+// transaction. Ticks are removed first, because they reference times via a
+// foreign key. Returns nil when there's nothing to GC.
+func (m *Memory) gcOnce(ctx context.Context, machId uint32) error {
+	return m.Db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// find the first record over the limit (stable cutoff, PK order)
+		rows, err := gorm.G[Time](tx).
+			Where("machine_id = ?", machId).
+			Order("id DESC").
+			Offset(m.Cfg.MaxRecords).
+			Limit(1).
+			Find(ctx)
+		if err != nil {
+			return nofmt.Errorf("failed to find GC cutoff: %w", err)
+		}
+		if len(rows) == 0 {
+			// nothing to GC
+			return nil
+		}
+		cutoff := rows[0].ID
+
+		// GC ticks of the times to be removed below
+		if _, err := gorm.G[Tick](tx).
+			Where("machine_id = ? AND time_id <= ?", machId, cutoff).
+			Delete(ctx); err != nil {
+			return nofmt.Errorf("failed to GC ticks: %w", err)
+		}
+
+		if _, err := gorm.G[Time](tx).
+			Where("machine_id = ? AND id <= ?", machId, cutoff).
+			Delete(ctx); err != nil {
+			return nofmt.Errorf("failed to GC times: %w", err)
+		}
+
+		return nil
+	})
+}
+
+// retryBusy retries fn on a busy database, using the same policy as
+// [Memory.writeBatch].
+func (m *Memory) retryBusy(fn func() error) error {
+	deadline := time.Now().Add(busyRetryWindow)
+	backoff := busyRetryBackoff
+
+	for attempt := 0; ; attempt++ {
+		err := fn()
+		if err == nil {
+			return nil
+		}
+		if !isBusyErr(err) || attempt >= busyRetryMax-1 ||
+			time.Now().After(deadline) {
+
+			return err
+		}
+
+		m.MetricSqliteBusy.Add(1)
+		jitter := rand.Int64N(int64(backoff/2) + 1)
+		select {
+		case <-m.Mach.Context().Done():
+			return err
+		case <-time.After(backoff/2 + time.Duration(jitter)):
+		}
+		backoff = min(backoff*2, busyRetryBackoffMax)
+	}
 }
 
 // Config is [amhist.BaseMemory.Config].
@@ -1163,32 +1215,15 @@ const (
 func (m *Memory) writeBatch(
 	machRec *Machine, times []Time, ticks []Tick,
 ) error {
-	deadline := time.Now().Add(busyRetryWindow)
-	backoff := busyRetryBackoff
-
-	for attempt := 0; ; attempt++ {
-		err := m.writeBatchOnce(machRec, times, ticks)
-		if err == nil {
-			return nil
-		}
-		if !isBusyErr(err) || attempt >= busyRetryMax-1 ||
-			time.Now().After(deadline) {
-
-			m.MetricDropped.Add(int32(len(times)))
-			return err
-		}
-
-		m.MetricSqliteBusy.Add(1)
-		// jittered backoff, to avoid a thundering herd on unblock
-		jitter := rand.Int64N(int64(backoff/2) + 1)
-		select {
-		case <-m.Mach.Context().Done():
-			m.MetricDropped.Add(int32(len(times)))
-			return err
-		case <-time.After(backoff/2 + time.Duration(jitter)):
-		}
-		backoff = min(backoff*2, busyRetryBackoffMax)
+	err := m.retryBusy(func() error {
+		return m.writeBatchOnce(machRec, times, ticks)
+	})
+	if err != nil {
+		m.MetricDropped.Add(int32(len(times)))
+		return err
 	}
+
+	return nil
 }
 
 // writeBatchOnce writes one flush batch in a single transaction.
