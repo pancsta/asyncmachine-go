@@ -115,7 +115,7 @@ func TestFork1Process(t *testing.T) {
 func TestFork5Warm2Min2(t *testing.T) {
 	// TODO flaky?
 	// t.Parallel()
-	amhelp.EnableDebugging(false)
+	// amhelp.EnableDebugging(false)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -296,7 +296,7 @@ func TestClientServerPayload(t *testing.T) {
 	}
 
 	// t.Parallel()
-	amhelp.EnableDebugging(false)
+	// amhelp.EnableDebugging(false)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 

@@ -11,8 +11,8 @@ require (
 	github.com/chromedp/chromedp v0.24.0
 	github.com/joho/godotenv v1.5.1
 	github.com/pancsta/asyncmachine-go v0.19.6
-	github.com/pancsta/go-app v0.0.0-20261030132146-e4194936713d
-	github.com/pancsta/livepage v0.1.3
+	github.com/pancsta/go-app v1.50.0
+	github.com/pancsta/livepage v0.2.0
 	honnef.co/go/js/dom/v2 v2.0.0-20250304181735-b5e52f05e89d
 )
 
@@ -58,7 +58,9 @@ require (
 	go.opentelemetry.io/otel/sdk/log v1.47.0 // indirect
 	go.opentelemetry.io/otel/trace v1.47.0 // indirect
 	go.opentelemetry.io/proto/otlp v1.11.1 // indirect
+	golang.org/x/mod v0.43.0 // indirect
 	golang.org/x/net v0.63.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	golang.org/x/tools v0.53.0 // indirect

@@ -61,11 +61,11 @@ require (
 	github.com/ncruces/go-sqlite3/gormlite v0.34.0
 	github.com/oleiade/reflections v1.1.0
 	github.com/orsinium-labs/enum v1.5.0
-	github.com/pancsta/cview v1.6.0
-	github.com/pancsta/d2 v0.8.2-go1.26
-	github.com/pancsta/go-app v0.0.0-20261030132146-e4194936713d
+	github.com/pancsta/cview v1.6.1
+	github.com/pancsta/d2 v0.10.0-go1.26
+	github.com/pancsta/go-app v1.50.0
 	github.com/pancsta/gochickpeas v0.0.0-20261104105447-4a20cacfdf7d
-	github.com/pancsta/livepage v0.1.3
+	github.com/pancsta/livepage v0.2.0
 	github.com/patrickmn/go-cache v2.1.0+incompatible
 	github.com/polarsignals/frostdb v0.0.0-20261108180411-9087d8f56226
 	github.com/prometheus/client_golang v1.25.0
@@ -109,6 +109,12 @@ require (
 )
 
 require (
+	github.com/d2lang/brotli v0.1.0 // indirect
+	github.com/yuin/goldmark/v2 v2.1.16 // indirect
+	golang.org/x/mod v0.43.0 // indirect
+)
+
+require (
 	dario.cat/mergo v1.0.2 // indirect
 	filippo.io/edwards25519 v1.2.0 // indirect
 	github.com/Azure/go-ansiterm v0.0.0-20261006220739-8c912ac31dd4 // indirect
@@ -144,21 +150,20 @@ require (
 	github.com/coreos/go-systemd v0.0.0-20191104093116-d3cd4ed1dbcf // indirect
 	github.com/coreos/pkg v0.0.0-20240122114842-bbd7aa9bf6fb // indirect
 	github.com/cpuguy83/dockercfg v0.3.2 // indirect
-	github.com/d2lang/dagro v0.2.1 // indirect
-	github.com/d2lang/elk-go v0.2.0 // indirect
-	github.com/d2lang/mathjax-go v0.1.1-0.20261002175158-94d80186bfd7 // indirect
+	github.com/d2lang/dagro v0.4.1 // indirect
+	github.com/d2lang/elk-go v0.3.2 // indirect
+	github.com/d2lang/mathjax-go v0.1.2 // indirect
 	github.com/d2lang/rough-go v0.2.0 // indirect
 	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc // indirect
 	github.com/dgraph-io/ristretto/v2 v2.4.2 // indirect
 	github.com/dgryski/go-metro v0.0.0-20261008173524-5059e0b1da03 // indirect
 	github.com/distribution/reference v0.6.0 // indirect
-	github.com/dlclark/regexp2/v2 v2.13.1 // indirect
+	github.com/dlclark/regexp2/v2 v2.13.2 // indirect
 	github.com/docker/go-connections v0.8.2 // indirect
 	github.com/docker/go-units v0.5.0 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/ebitengine/purego v0.10.1 // indirect
 	github.com/efficientgo/core v1.0.0-rc.3 // indirect
-	github.com/ericpauley/go-quantize v0.0.0-20200331213906-ae555eb2afa4 // indirect
 	github.com/felixge/httpsnoop v1.1.0 // indirect
 	github.com/freeeve/libcodex v0.33.0 // indirect
 	github.com/gdamore/encoding v1.0.1 // indirect
@@ -260,7 +265,6 @@ require (
 	github.com/tklauser/numcpus v0.12.0 // indirect
 	github.com/vmihailenco/tagparser/v2 v2.0.0 // indirect
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
-	github.com/yuin/goldmark v1.8.7 // indirect
 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
 	github.com/zeebo/xxh3 v1.1.0 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.2 // indirect
