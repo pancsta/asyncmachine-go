@@ -5,6 +5,23 @@
 - [Repo Traffic](https://github.com/pancsta/asyncmachine-go/pulse)
 - [Release Feed](https://github.com/pancsta/asyncmachine-go/releases.atom)
 
+## [v0.19.9](https://github.com/pancsta/asyncmachine-go/releases/tag/v0.19.9) (2026-12-11)
+
+- feat: release v0.19.9 tail [\#570](https://github.com/pancsta/asyncmachine-go/pull/570) (@pancsta)
+- feat\(am-dbg\): release am-dbg v0.19.9 [\#569](https://github.com/pancsta/asyncmachine-go/pull/569) (@pancsta)
+- feat\(machine\): add automatic queue forking for long queues [\#568](https://github.com/pancsta/asyncmachine-go/pull/568) (@pancsta)
+- feat\(am-dbg\): bind relations matrix to helpers [\#567](https://github.com/pancsta/asyncmachine-go/pull/567) (@pancsta)
+- feat\(machine\): improve nesting API [\#566](https://github.com/pancsta/asyncmachine-go/pull/566) (@pancsta)
+- fix\(machine\): fix nested schemas added to groups [\#565](https://github.com/pancsta/asyncmachine-go/pull/565) (@pancsta)
+- feat\(am-relay\): add converting history to dbg telemetry dumps [\#564](https://github.com/pancsta/asyncmachine-go/pull/564) (@pancsta)
+- feat\(am-dbg\): add --jsonl log extraction based on state ctx urls [\#563](https://github.com/pancsta/asyncmachine-go/pull/563) (@pancsta)
+- feat: add noreflect tag and extract state mutations from AST [\#562](https://github.com/pancsta/asyncmachine-go/pull/562) (@pancsta)
+- feat\(am-vis\): add --mach-time to render-schema for active states [\#561](https://github.com/pancsta/asyncmachine-go/pull/561) (@pancsta)
+- fix\(history\): fix SQL GC order [\#560](https://github.com/pancsta/asyncmachine-go/pull/560) (@pancsta)
+- docs\(examples\): update cview TUI examples [\#559](https://github.com/pancsta/asyncmachine-go/pull/559) (@pancsta)
+- feat\(am-dbg\): make traces view navigable [\#558](https://github.com/pancsta/asyncmachine-go/pull/558) (@pancsta)
+- feat\(am-relay\): merge all subcommands for multiservice instances [\#557](https://github.com/pancsta/asyncmachine-go/pull/557) (@pancsta)
+
 ## [v0.19.8](https://github.com/pancsta/asyncmachine-go/releases/tag/v0.19.8) (2026-11-26)
 
 - feat: release v0.19.8 [\#554](https://github.com/pancsta/asyncmachine-go/pull/554) (@pancsta)

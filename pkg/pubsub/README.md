@@ -36,7 +36,7 @@ PubSub, also based on gossipping:
 
 <div align="center">
     <a href="https://pancsta.github.io/assets/asyncmachine-go/am-dbg/pubsub.png">
-        <img style="min-height: 257px"
+        <img
             src="https://pancsta.github.io/assets/asyncmachine-go/am-dbg/pubsub.png"
             alt="worker schema" />
     </a>
@@ -48,7 +48,7 @@ State schema from [/pkg/pubsub/states/](/pkg/pubsub/states/ss_topic.go).
 
 <div align="center">
     <a href="https://pancsta.github.io/assets/asyncmachine-go/schemas/pubsub.svg">
-        <img style="min-height: 257px"
+        <img
             src="https://pancsta.github.io/assets/asyncmachine-go/schemas/pubsub.svg"
             alt="schema" />
     </a>

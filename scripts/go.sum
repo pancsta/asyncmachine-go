@@ -208,8 +208,8 @@ github.com/opencontainers/image-spec v1.1.1 h1:y0fUlFfIZhPF1W537XOLg0/fcx6zcHCJw
 github.com/opencontainers/image-spec v1.1.1/go.mod h1:qpqAh3Dmcf36wStyyWU+kCeDgrGnAve2nCC8+7h8Q0M=
 github.com/orsinium-labs/enum v1.5.0 h1:kr7dETN9FkmcwEdXydJOdJuP6MBtI7uSDJZQ2BbXJ7g=
 github.com/orsinium-labs/enum v1.5.0/go.mod h1:Qj5IK2pnElZtkZbGDxZMjpt7SUsn4tqE5vRelmWaBbc=
-github.com/pancsta/cview v1.6.0 h1:KbmUk/viV2j7w1rXLfUw0BGsG0q8dlKhaBRezBGlG5U=
-github.com/pancsta/cview v1.6.0/go.mod h1:l1rUeBXwGAigsWWUhCktCEkpRgTvLNrLtUSmYfdrre0=
+github.com/pancsta/cview v1.6.1 h1:lVMEDUdyAq3t5SwZaYoH+vKiAsWNekhuFom4wW7oZzU=
+github.com/pancsta/cview v1.6.1/go.mod h1:DDtDBG8aQopsQS6YAXpYYB+z4SJVtHuQxFakjmcCH2Q=
 github.com/pancsta/gochickpeas v0.0.0-20261104105447-4a20cacfdf7d h1:ODKLKOcsq7NkSwt8lciT6JQOcyR6HABUIIPeLS7Sldk=
 github.com/pancsta/gochickpeas v0.0.0-20261104105447-4a20cacfdf7d/go.mod h1:AMhaciTqPfwtDjYlTK3l852e4q3E0HFFRvsmff+GbK8=
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
