@@ -15,8 +15,10 @@ import (
 	"github.com/pancsta/asyncmachine-go/tools/relay/types"
 )
 
-var ss = states.RelayStates
-var args types.CliArgs
+var (
+	ss   = states.RelayStates
+	args types.CliArgs
+)
 
 func main() {
 	p := arg.MustParse(&args)
@@ -29,28 +31,14 @@ func main() {
 		os.Exit(0)
 	}
 
-	if p.Subcommand() == nil && !args.Rest {
-		p.Fail("missing subcommand (" + types.CmdRotateDbg + ", " +
-			types.CmdArpcToDbg + ") or --rest")
+	args.ResolveCLI()
+	if !args.AnyEnabled() {
+		p.Fail("no command selected (--dbg/--wasm/--arpc-to-dbg/" +
+			"--rest/--grpc/--graph)")
 	}
 
-	switch {
-	case args.RotateDbg != nil:
-		if err := run(ctx, args); err != nil {
-			_ = p.FailSubcommand(err.Error(), types.CmdRotateDbg)
-		}
-	case args.Wasm != nil:
-		if err := run(ctx, args); err != nil {
-			_ = p.FailSubcommand(err.Error(), "wasm")
-		}
-	case args.ArpcToDbg != nil:
-		if err := run(ctx, args); err != nil {
-			_ = p.FailSubcommand(err.Error(), types.CmdArpcToDbg)
-		}
-	case args.Rest:
-		if err := run(ctx, args); err != nil {
-			p.Fail(err.Error())
-		}
+	if err := run(ctx, args); err != nil {
+		p.Fail(err.Error())
 	}
 }
 
