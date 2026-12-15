@@ -45,7 +45,7 @@ func main() {
 	args.ResolveCLI()
 	if !args.AnyEnabled() {
 		p.Fail("no command selected (--dbg/--wasm/--arpc-to-dbg/" +
-			"--rest/--grpc/--graph/convert)")
+			"--rest/--grpc/--graph/--wireguard/convert)")
 	}
 
 	if err := run(ctx, args); err != nil {
