@@ -1,8 +1,11 @@
-package main
+package generator
 
 import (
 	"bytes"
+	"context"
+	"embed"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,12 +15,8 @@ import (
 	"strings"
 	"text/template"
 
-	"github.com/pancsta/asyncmachine-go/scripts/shared"
+	am "github.com/pancsta/asyncmachine-go"
 )
-
-func init() {
-	shared.GoToRootDir()
-}
 
 // ///// ///// /////
 
@@ -45,11 +44,6 @@ func (d CliData) Cmd(name string) Command {
 	return d.Commands[name]
 }
 
-func (d CliData) HasCmd(name string) bool {
-	_, ok := d.Commands[name]
-	return ok
-}
-
 func (c Command) Subcmd(name string) Subcommand {
 	for _, sub := range c.Subcommands {
 		if sub.Name == name {
@@ -59,27 +53,28 @@ func (c Command) Subcmd(name string) Subcommand {
 	return Subcommand{}
 }
 
-func (c Command) SubcmdHelp(name string) string {
-	return c.Subcmd(name).Help
-}
-
-func genSkillCli() error {
-	cmdDirs, err := os.ReadDir("tools/cmd")
-	if err != nil {
-		return fmt.Errorf("failed to read tools/cmd: %w", err)
+func genSkillCli(ctx context.Context, g *skillGen) error {
+	root := goModuleRoot()
+	if root == "" {
+		fmt.Fprintln(os.Stderr,
+			"warning: no asyncmachine-go module found, skipping am-cli")
+		return nil
 	}
+
+	readmes, err := fs.Glob(am.Docs, "tools/cmd/*/README.md")
+	if err != nil {
+		return err
+	}
+	sort.Strings(readmes)
 
 	var commands []Command
 	cmdMap := make(map[string]Command)
 
-	for _, entry := range cmdDirs {
-		if !entry.IsDir() {
-			continue
-		}
-		cmdName := entry.Name()
+	for _, readme := range readmes {
+		cmdName := filepath.Base(filepath.Dir(readme))
 		cmdPkg := fmt.Sprintf("./tools/cmd/%s", cmdName)
 
-		rootHelp, err := runHelp(cmdPkg)
+		rootHelp, err := runHelp(ctx, root, cmdPkg)
 		if err != nil {
 			return fmt.Errorf("failed to run help for %s: %w", cmdName, err)
 		}
@@ -91,7 +86,7 @@ func genSkillCli() error {
 			if sub == "help" || sub == "completion" || sub == "states-file" {
 				continue
 			}
-			subHelp, err := runHelp(cmdPkg, sub)
+			subHelp, err := runHelp(ctx, root, cmdPkg, sub)
 			if err != nil {
 				// Some subcommands might not support help; continue
 				continue
@@ -119,14 +114,15 @@ func genSkillCli() error {
 		return err
 	}
 
-	return writeSkill("am-cli", out)
+	return g.write("am-cli", out)
 }
 
-func runHelp(args ...string) (string, error) {
+func runHelp(ctx context.Context, root string, args ...string) (string, error) {
 	cmdArgs := append([]string{"run"}, args...)
 	cmdArgs = append(cmdArgs, "--help")
 
-	cmd := exec.Command("go", cmdArgs...)
+	cmd := exec.CommandContext(ctx, "go", cmdArgs...)
+	cmd.Dir = root
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -171,8 +167,10 @@ func extractSubcommands(helpText string) []string {
 		}
 	}
 
-	// 2. Cobra sections (e.g. Mutations, Waiting, Checking, REPL, Additional Commands)
-	cobraHeaderRe := regexp.MustCompile(`^(Mutations|Waiting|Checking|REPL|Available Commands|Commands):\s*$`)
+	// 2. Cobra sections (eg Mutations, Waiting, Checking, REPL,
+	// Additional Commands)
+	cobraHeaderRe := regexp.MustCompile(
+		`^(Mutations|Waiting|Checking|REPL|Available Commands|Commands):\s*$`)
 	inCobraSection := false
 	for _, line := range strings.Split(helpText, "\n") {
 		trimmed := strings.TrimSpace(line)
@@ -223,8 +221,9 @@ type CookData struct {
 }
 
 type ReadmeSection struct {
-	Path    string
-	Content string
+	Path     string
+	Filename string
+	Content  string
 }
 
 type FullData struct {
@@ -245,10 +244,36 @@ type MiniData struct {
 	GettingStarted string
 }
 
+// skillGen writes generated skills into dir.
+type skillGen struct {
+	dir   string
+	force bool
+}
+
+func (g *skillGen) write(name, content string) error {
+	path := filepath.Join(g.dir, name, "SKILL.md")
+	if !g.force {
+		if _, err := os.Stat(path); err == nil {
+			fmt.Printf("Skipped %s (exists, use -f)\n", path)
+			return nil
+		}
+	}
+
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return fmt.Errorf("failed to create %s: %w", filepath.Dir(path), err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		return fmt.Errorf("failed to write %s: %w", path, err)
+	}
+	fmt.Printf("Generated %s\n", path)
+
+	return nil
+}
+
 // genSkillAm generates the base "am" skill out of the general guidelines,
 // the example schema, the predefined states, and the basic/mach_template
 // examples.
-func genSkillAm() (string, error) {
+func genSkillAm(g *skillGen) (string, error) {
 	base, err := readFile("docs/editors/SKILL.md")
 	if err != nil {
 		return "", err
@@ -282,11 +307,11 @@ func genSkillAm() (string, error) {
 		return "", err
 	}
 
-	return out, writeSkill("am", out)
+	return out, g.write("am", out)
 }
 
 // genSkillCook extends the "am" skill with the cookbook.
-func genSkillCook(amSkill string) (string, error) {
+func genSkillCook(g *skillGen, amSkill string) (string, error) {
 	cookbook, err := readMarkdownSection("docs/cookbook.md")
 	if err != nil {
 		return "", err
@@ -300,12 +325,12 @@ func genSkillCook(amSkill string) (string, error) {
 		return "", err
 	}
 
-	return out, writeSkill("am-cook", out)
+	return out, g.write("am-cook", out)
 }
 
 // genSkillFull extends the "am-cook" skill with the manual, WASM, AI, and
 // editor docs.
-func genSkillFull(cookSkill string) error {
+func genSkillFull(g *skillGen, cookSkill string) error {
 	manual, err := readMarkdownSection("docs/manual.md")
 	if err != nil {
 		return err
@@ -334,12 +359,12 @@ func genSkillFull(cookSkill string) error {
 		return err
 	}
 
-	return writeSkill("am-full", out)
+	return g.write("am-full", out)
 }
 
 // genSkillReadme generates the "am-readme" skill out of every package README,
 // without the base "am" guidelines.
-func genSkillReadme() error {
+func genSkillReadme(g *skillGen) error {
 	readmes, err := readPackageReadmes()
 	if err != nil {
 		return err
@@ -352,13 +377,13 @@ func genSkillReadme() error {
 		return err
 	}
 
-	return writeSkill("am-readme", out)
+	return g.write("am-readme", out)
 }
 
 // genSkillMini extends the general guidelines with the condensed cheatsheet
 // and the getting-started tutorial, skipping the longer am-only reference
 // material.
-func genSkillMini() error {
+func genSkillMini(g *skillGen) error {
 	base, err := readFile("docs/editors/SKILL.md")
 	if err != nil {
 		return err
@@ -381,7 +406,7 @@ func genSkillMini() error {
 		return err
 	}
 
-	return writeSkill("am-mini", out)
+	return g.write("am-mini", out)
 }
 
 // readPackageReadmes returns the README.md of every /pkg package, sorted by
@@ -392,10 +417,10 @@ func readPackageReadmes() ([]ReadmeSection, error) {
 		"pkg/*/README.md",
 		"tools/cmd/*/README.md",
 	}
-	for _, path := range paths {
-		matches, err := filepath.Glob(path)
+	for _, pattern := range paths {
+		matches, err := fs.Glob(am.Docs, pattern)
 		if err != nil {
-			return nil, fmt.Errorf("failed to glob %s: %w", path, err)
+			return nil, fmt.Errorf("failed to glob %s: %w", pattern, err)
 		}
 		sort.Strings(matches)
 
@@ -405,11 +430,29 @@ func readPackageReadmes() ([]ReadmeSection, error) {
 				return nil, err
 			}
 			readmes = append(readmes, ReadmeSection{
-				Path:    filepath.ToSlash(path),
-				Content: content,
+				Path:     path,
+				Filename: filepath.Base(path),
+				Content:  content,
 			})
 		}
 	}
+
+	// pkg/pubsub is a separate Go module and can't be embedded. Add it when
+	// running from the repo.
+	if root := goModuleRoot(); root != "" {
+		path := filepath.Join(root, "pkg", "pubsub", "README.md")
+		if content, err := os.ReadFile(path); err == nil {
+			readmes = append(readmes, ReadmeSection{
+				Path:     "pkg/pubsub/README.md",
+				Filename: "README.md",
+				Content:  stripLeadingH1(strings.TrimSpace(string(content))),
+			})
+		}
+	}
+
+	sort.Slice(readmes, func(i, j int) bool {
+		return readmes[i].Path < readmes[j].Path
+	})
 
 	return readmes, nil
 }
@@ -418,7 +461,8 @@ var (
 	frontmatterNameRe = regexp.MustCompile(`(?m)^name: .*$`)
 	// frontmatterDescriptionRe matches `description:` along with its folded
 	// continuation lines.
-	frontmatterDescriptionRe = regexp.MustCompile(`(?m)^description:[^\n]*(?:\n[ \t]+[^\n]*)*`)
+	frontmatterDescriptionRe = regexp.MustCompile(
+		`(?m)^description:[^\n]*(?:\n[ \t]+[^\n]*)*`)
 )
 
 // Descriptions of the generated skills, each stating the level of detail and
@@ -426,10 +470,10 @@ var (
 const (
 	descMini = "asyncmachine - minimal guide: condensed cheatsheet plus " +
 		"getting-started tutorial for quick lookups."
-	descCook = "asyncmachine - detailed guide: the full core guide plus cookbook " +
-		"recipes and real-world patterns."
-	descFull = "asyncmachine - complete guide: core guide, cookbook, and the full " +
-		"manual (largest variant)."
+	descCook = "asyncmachine - detailed guide: the full core guide plus " +
+		"cookbook recipes and real-world patterns."
+	descFull = "asyncmachine - complete guide: core guide, cookbook, and the " +
+		"full manual (largest variant)."
 )
 
 // renameSkill rewrites the `name:` and `description:` fields of a skill's YAML
@@ -477,7 +521,7 @@ func readMarkdownSection(path string) (string, error) {
 // ///// ///// /////
 
 func readFile(path string) (string, error) {
-	content, err := os.ReadFile(path)
+	content, err := am.Docs.ReadFile(path)
 	if err != nil {
 		return "", fmt.Errorf("failed to read %s: %w", path, err)
 	}
@@ -485,14 +529,35 @@ func readFile(path string) (string, error) {
 	return string(content), nil
 }
 
+// fileSep renders a visual separator for an embedded file.
+func fileSep(filename, path string) string {
+	const (
+		indent = "               "
+		sep    = "----- ----- ----- ----- -----"
+	)
+	lines := []string{
+		sep, sep,
+		filename,
+		sep,
+		path,
+		sep, sep,
+	}
+	for i := range lines {
+		lines[i] = indent + lines[i]
+	}
+
+	return strings.Join(lines, "\n")
+}
+
 func renderTemplate(name string, data any) (string, error) {
-	path := filepath.Join("scripts", "gen_skills", name)
-	tmplContent, err := os.ReadFile(path)
+	tmplContent, err := skillTemplates.ReadFile("skills/" + name)
 	if err != nil {
 		return "", fmt.Errorf("failed to read template %s: %w", name, err)
 	}
 
-	tmpl, err := template.New(name).Parse(string(tmplContent))
+	tmpl, err := template.New(name).Funcs(template.FuncMap{
+		"fileSep": fileSep,
+	}).Parse(string(tmplContent))
 	if err != nil {
 		return "", fmt.Errorf("failed to parse template %s: %w", name, err)
 	}
@@ -521,46 +586,59 @@ func rewriteAssetLinks(content string) string {
 		"${1}https://pancsta.github.io/assets/${2}")
 }
 
-// TODO add version
-func writeSkill(name, content string) error {
-	dir := filepath.Join("docs", "editors", "skills", name)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return fmt.Errorf("failed to create %s: %w", dir, err)
-	}
+// embed skill templates
+//
+//go:embed skills/*.tmpl
+var skillTemplates embed.FS
 
-	file := filepath.Join(dir, "SKILL.md")
-	if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
-		return fmt.Errorf("failed to write %s: %w", file, err)
+// goModuleRoot returns the asyncmachine-go module root, if the current
+// directory is inside it.
+func goModuleRoot() string {
+	dir, err := os.Getwd()
+	if err != nil {
+		return ""
 	}
-	fmt.Printf("Generated /%s\n", file)
-
-	return nil
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			if _, err := os.Stat(
+				filepath.Join(dir, "tools", "cmd", "am-dbg")); err == nil {
+				return dir
+			}
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return ""
+		}
+		dir = parent
+	}
 }
 
-func main() {
-	amSkill, err := genSkillAm()
+// GenSkills generates AI agent skills into dir.
+func GenSkills(ctx context.Context, dir string, force bool) error {
+	g := &skillGen{dir: dir, force: force}
+
+	amSkill, err := genSkillAm(g)
 	if err != nil {
-		panic(fmt.Errorf("gen skill am: %w", err))
+		return fmt.Errorf("gen skill am: %w", err)
 	}
 
-	cookSkill, err := genSkillCook(amSkill)
+	cookSkill, err := genSkillCook(g, amSkill)
 	if err != nil {
-		panic(fmt.Errorf("gen skill am-cook: %w", err))
+		return fmt.Errorf("gen skill am-cook: %w", err)
 	}
 
-	if err := genSkillFull(cookSkill); err != nil {
-		panic(fmt.Errorf("gen skill am-full: %w", err))
+	if err := genSkillFull(g, cookSkill); err != nil {
+		return fmt.Errorf("gen skill am-full: %w", err)
+	}
+	if err := genSkillReadme(g); err != nil {
+		return fmt.Errorf("gen skill am-readme: %w", err)
+	}
+	if err := genSkillMini(g); err != nil {
+		return fmt.Errorf("gen skill am-mini: %w", err)
+	}
+	if err := genSkillCli(ctx, g); err != nil {
+		return fmt.Errorf("gen skill am-cli: %w", err)
 	}
 
-	if err := genSkillReadme(); err != nil {
-		panic(fmt.Errorf("gen skill am-readme: %w", err))
-	}
-
-	if err := genSkillMini(); err != nil {
-		panic(fmt.Errorf("gen skill am-mini: %w", err))
-	}
-
-	if err := genSkillCli(); err != nil {
-		panic(fmt.Errorf("gen skill am-cli: %w", err))
-	}
+	return nil
 }

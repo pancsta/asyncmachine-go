@@ -1,4 +1,5 @@
-// Package generator generates state-machine schemas and grafana dashboards.
+// Package generator generates state-machine schemas, grafana dashboards, and
+// AI agent skills.
 package generator
 
 // TODO rewrite:

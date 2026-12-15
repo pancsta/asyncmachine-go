@@ -22,6 +22,7 @@ type Args struct {
 	SchemaFile *SchemaFileParams `arg:"subcommand:schema-from-file" help:"Generate state schema from schema.yml / mach.yml"`
 	Grafana    *GrafanaParams    `arg:"subcommand:grafana" help:"Generate Grafana dashboards"`
 	Lint       *LintParams       `arg:"subcommand:lint" help:"Order Schema entries according to StatesDef and add missing ones"`
+	Skills     *SkillsParams     `arg:"subcommand:skills" help:"Generate AI agent skills"`
 	Version    bool              `arg:"-v,--version" help:"Print version and exit"`
 
 	StatesFile *SchemaParams `arg:"subcommand:states-file" help:"Deprecated, use schema"`
@@ -31,8 +32,8 @@ type Args struct {
 func (Args) Description() string {
 	//nolint:lll
 	desc := dedent.Dedent(`
-		am-gen generates schemas, project boilerplate, and Grafana dashboards for
-			asyncmachine-go state machines.
+		am-gen generates schemas, project boilerplate, Grafana dashboards, and
+			AI agent skills for asyncmachine-go state machines.
 		
 		Example:
 		$ am-gen schema --state State1 --state State2:multi \
@@ -53,8 +54,13 @@ func (Args) Description() string {
 		Example:
 		$ am-gen lint --dry-run ss_my_mach.go
 		
+		Example:
+		$ am-gen skills -f
+
 		Valid for --inherit:
 		- %s
+	
+		https://asyncmachine.dev
 	
 		`)
 
@@ -97,6 +103,16 @@ type LintParams struct {
 	File string `arg:"positional" help:"Path to a ss_*.go file or a directory (default: CWD)"`
 	// DryRun - Print the result to stdout instead of writing the file.
 	DryRun bool `arg:"-d,--dry-run" help:"Print the result to stdout without writing the file"`
+}
+
+// SkillsParams are params for the skills subcommand.
+//
+//nolint:lll
+type SkillsParams struct {
+	// Dir - Output directory. Defaults to $HOME/.agents/skills.
+	Dir string `arg:"positional" help:"Output directory (default: $HOME/.agents/skills)"`
+	// Force - Overwrite existing skill files.
+	Force bool `arg:"-f,--force" help:"Overwrite existing files"`
 }
 
 // ///// ///// /////

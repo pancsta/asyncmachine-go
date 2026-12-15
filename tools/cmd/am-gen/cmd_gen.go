@@ -38,7 +38,7 @@ func main() {
 
 	if p.Subcommand() == nil {
 		p.Fail("missing subcommand (starter-kit, schema, schema-from-file, " +
-			"grafana, lint)\n" + args.Description())
+			"grafana, lint, skills)\n" + args.Description())
 	}
 
 	switch {
@@ -70,6 +70,21 @@ func main() {
 		}
 	case args.Lint != nil:
 		if err := lintSchema(args.Lint); err != nil {
+			fmt.Println(err)
+			os.Exit(1)
+		}
+	case args.Skills != nil:
+		if args.Skills.Dir == "" {
+			home, err := os.UserHomeDir()
+			if err != nil {
+				fmt.Println(err)
+				os.Exit(1)
+			}
+			args.Skills.Dir = filepath.Join(home, ".agents", "skills")
+		}
+		if err := generator.GenSkills(
+			ctx, args.Skills.Dir, args.Skills.Force,
+		); err != nil {
 			fmt.Println(err)
 			os.Exit(1)
 		}
@@ -123,7 +138,7 @@ func genStatesFile(ctx context.Context, params *cli.SchemaParams) error {
 	if !fileExists(name) || params.Force {
 		// save ss_
 		content := []byte(gen.Output())
-		err = os.WriteFile(name, content, 0666)
+		err = os.WriteFile(name, content, 0o666)
 		if err != nil {
 			return err
 		}
@@ -139,7 +154,7 @@ func genStatesFile(ctx context.Context, params *cli.SchemaParams) error {
 				return err
 			}
 			genFile := []byte(generator.GenSchemaGenFile(importPath, gen.Name))
-			err = os.WriteFile(filepath.Join("gen", "gen.go"), genFile, 0666)
+			err = os.WriteFile(filepath.Join("gen", "gen.go"), genFile, 0o666)
 			if err != nil {
 				return err
 			}
@@ -149,7 +164,7 @@ func genStatesFile(ctx context.Context, params *cli.SchemaParams) error {
 		// save utils
 		if !params.Global && params.Utils {
 			content = []byte(generator.GenUtilsFile())
-			err = os.WriteFile("states_utils.go", content, 0666)
+			err = os.WriteFile("states_utils.go", content, 0o666)
 			if err != nil {
 				return err
 			}
