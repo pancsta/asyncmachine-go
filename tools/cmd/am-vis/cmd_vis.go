@@ -63,9 +63,9 @@ type Args struct {
 
 	// output
 
-	OutputPng      bool   `arg:"--output-png" help:"Output also PNG"`
-	OutputD2       string `arg:"--output-d2" default:"elk" placeholder:"tala|none|elk|dagre" help:"D2 layout engine (tala, none, elk, dagre)"`
-	OutputFilename string `arg:"-o,--output-filename" default:"am-vis"`
+	OutputPng      bool                `arg:"--output-png" help:"Output also PNG"`
+	OutputD2       visualizer.D2Layout `arg:"--output-d2" default:"elk" placeholder:"tala|none|elk|dagre" help:"D2 layout engine (tala, none, elk, dagre)"`
+	OutputFilename string              `arg:"-o,--output-filename" default:"am-vis"`
 	// nolint:lll
 	MachTime string `arg:"--mach-time" placeholder:"1,2,3" help:"Inject machine time into a schema render, eg 1,2,3,23 (odd tick = active, YAML state order)"`
 
@@ -205,11 +205,13 @@ func renderDump(ctx context.Context, args Args, cliArgs []string) error {
 	// init & import
 	vis.Mach.Add1(ss.Start, nil)
 	// TODO pass to StartState
-	err = vis.HImportData(args.RenderDump.DumpFilename)
+	ictx, icancel := context.WithTimeout(ctx, time.Minute)
+	defer icancel()
+	err = vis.ImportData(ictx, args.RenderDump.DumpFilename)
 	if err != nil {
 		return err
 	}
-	clients := slices.Collect(maps.Values(vis.Clients()))
+	clients := slices.Collect(maps.Values(vis.Machines()))
 	fmt.Printf("Imported %d clients\n", len(clients))
 
 	// presets
@@ -235,7 +237,7 @@ func renderDump(ctx context.Context, args Args, cliArgs []string) error {
 
 		// render all
 	} else {
-		vis.R.RenderMachs = slices.Collect(maps.Keys(vis.Clients()))
+		vis.R.RenderMachs = slices.Collect(maps.Keys(vis.Machines()))
 	}
 
 	// render
@@ -275,11 +277,13 @@ func inspectDump(
 	// init & import
 	vis.Mach.Add1(ss.Start, nil)
 	// TODO pass to StartState
-	err = vis.HImportData(args.InspectDump.DumpFilename)
+	ictx, icancel := context.WithTimeout(ctx, time.Minute)
+	defer icancel()
+	err = vis.ImportData(ictx, args.InspectDump.DumpFilename)
 	if err != nil {
 		return err
 	}
-	clients := slices.Collect(maps.Values(vis.Clients()))
+	clients := slices.Collect(maps.Values(vis.Machines()))
 	fmt.Printf("Imported %d clients\n", len(clients))
 
 	// presets
@@ -299,12 +303,12 @@ func inspectDump(
 		return err
 	}
 	err = os.WriteFile(args.OutputFilename+".md",
-		[]byte(amgraph.Markdown(inspect)), 0644)
+		[]byte(amgraph.Markdown(inspect)), 0o644)
 	if err != nil {
 		return err
 	}
 	err = os.WriteFile(args.OutputFilename+".xml",
-		[]byte(amgraph.Markup(inspect)), 0644)
+		[]byte(amgraph.Markup(inspect)), 0o644)
 	if err != nil {
 		return err
 	}
@@ -335,11 +339,13 @@ func renderSchema(ctx context.Context, args Args, cliArgs []string) error {
 
 	// init & import
 	vis.Mach.Add1(ss.Start, nil)
-	err = vis.ImportSchema(args.RenderSchema.SchemaFilename)
+	ictx, icancel := context.WithTimeout(ctx, time.Minute)
+	defer icancel()
+	err = vis.ImportSchema(ictx, args.RenderSchema.SchemaFilename)
 	if err != nil {
 		return err
 	}
-	clients := slices.Collect(maps.Values(vis.Clients()))
+	clients := slices.Collect(maps.Values(vis.Machines()))
 	fmt.Printf("Imported %d clients\n", len(clients))
 
 	// inject machine time (active states)
@@ -376,7 +382,7 @@ func renderSchema(ctx context.Context, args Args, cliArgs []string) error {
 
 		// render all
 	} else {
-		vis.R.RenderMachs = slices.Collect(maps.Keys(vis.Clients()))
+		vis.R.RenderMachs = slices.Collect(maps.Keys(vis.Machines()))
 	}
 
 	// render
@@ -497,12 +503,13 @@ func parseMachTime(val string) (am.Time, error) {
 func setupRenderOutput(
 	args Args, vis *visualizer.Visualizer,
 ) (visualizer.D2Layout, error) {
-	layout, err := parseD2Layout(args.OutputD2)
-	if err != nil {
-		return "", err
+	layout := args.OutputD2
+	if layout == (visualizer.D2Layout{}) {
+		layout = visualizer.D2LayoutElk
 	}
 	if layout == visualizer.D2LayoutNone && args.OutputPng {
-		return "", fmt.Errorf("--output-png is incompatible with --output-d2 none")
+		return visualizer.D2Layout{}, fmt.Errorf(
+			"--output-png is incompatible with --output-d2 none")
 	}
 
 	vis.R.OutputFilename = args.OutputFilename
@@ -511,16 +518,4 @@ func setupRenderOutput(
 	vis.R.OutputPng = args.OutputPng
 
 	return layout, nil
-}
-
-// parseD2Layout validates the --output-d2 value. TODO move to go-arg
-func parseD2Layout(val string) (visualizer.D2Layout, error) {
-	switch l := visualizer.D2Layout(strings.ToLower(val)); l {
-	case visualizer.D2LayoutTala, visualizer.D2LayoutNone,
-		visualizer.D2LayoutElk, visualizer.D2LayoutDagre:
-		return l, nil
-	default:
-		return "", fmt.Errorf(
-			"invalid --output-d2 value %q (allowed: tala, none, elk, dagre)", val)
-	}
 }

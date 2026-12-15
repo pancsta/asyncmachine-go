@@ -14,9 +14,11 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/PuerkitoBio/goquery"
 	"github.com/andybalholm/brotli"
+	"github.com/orsinium-labs/enum"
 	"gopkg.in/yaml.v3"
 
 	amgraph "github.com/pancsta/asyncmachine-go/pkg/graph"
@@ -33,20 +35,44 @@ var ss = states.VisualizerStates
 //go:embed diagram.html
 var HtmlDiagram []byte
 
-// TODO proper enum, remove boilerplate from /tools/cmd/am-vis/cmd_vis.go
 // D2Layout is a D2 layout engine name for SVG/PNG output.
-type D2Layout string
+type D2Layout enum.Member[string]
 
-const (
+var (
 	// D2LayoutNone writes the .d2 source only and skips layout, SVG and PNG.
-	D2LayoutNone D2Layout = "none"
+	D2LayoutNone = D2Layout{"none"}
 	// D2LayoutElk is the ELK layout engine.
-	D2LayoutElk D2Layout = "elk"
+	D2LayoutElk = D2Layout{"elk"}
 	// D2LayoutDagre is the Dagre layout engine.
-	D2LayoutDagre D2Layout = "dagre"
+	D2LayoutDagre = D2Layout{"dagre"}
 	// D2LayoutTala is the native TALA layout and edge-routing engine.
-	D2LayoutTala D2Layout = "tala"
+	D2LayoutTala = D2Layout{"tala"}
+
+	// D2Layouts contains all D2 layout engines.
+	D2Layouts = enum.New(
+		D2LayoutNone, D2LayoutElk, D2LayoutDagre, D2LayoutTala)
 )
+
+// String returns the name of the layout engine.
+func (l D2Layout) String() string {
+	return l.Value
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (l D2Layout) MarshalText() ([]byte, error) {
+	return []byte(l.Value), nil
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (l *D2Layout) UnmarshalText(b []byte) error {
+	res := D2Layouts.Parse(strings.ToLower(strings.TrimSpace(string(b))))
+	if res == nil {
+		return fmt.Errorf("invalid D2 layout %q", b)
+	}
+	*l = *res
+
+	return nil
+}
 
 func PresetSingle(r *Renderer) {
 	r.RenderDefaults()
@@ -98,6 +124,10 @@ type Visualizer struct {
 	R    *Renderer
 
 	Graph *amgraph.Graph
+
+	// renderJob is the currently rendered machine. Access only from the machine
+	// queue.
+	renderJob *svgJob
 }
 
 // New creates a new Visualizer - state machine, RPC server, and a renderer.
@@ -126,15 +156,86 @@ func New(ctx context.Context, name string) (*Visualizer, error) {
 	return vis, nil
 }
 
-var _ = ss.ClientMsg
+// HANDLERS
 
-func (v *Visualizer) ClientMsgEnter(e *am.Event) bool {
-	// TODO port from (d *Debugger) ClientMsgEnter
-	return true
+var _ = ss.ImportingData
+
+// ImportingDataState imports telemetry data.
+func (v *Visualizer) ImportingDataState(e *am.Event) {
+	args := am.ParseArgs[A](e.Args)
+	ctx := v.Mach.NewStateCtx(ss.ImportingData, e)
+
+	v.Mach.Fork(ctx, e, func() {
+		err := v.hImportData(args.Filename)
+		if ctx.Err() != nil {
+			return // expired
+		}
+		if err != nil {
+			v.Mach.EvAddErrState(e, ss.ErrImporting, err, nil)
+		} else {
+			v.Mach.EvAdd1(e, ss.DataImported, nil)
+		}
+	})
 }
 
-func (v *Visualizer) ClientMsgState(e *am.Event) {
-	// TODO port from (d *Debugger) ClientMsgState
+var _ = ss.ImportingSchema
+
+// ImportingSchemaState imports a schema.
+func (v *Visualizer) ImportingSchemaState(e *am.Event) {
+	args := am.ParseArgs[A](e.Args)
+	ctx := v.Mach.NewStateCtx(ss.ImportingSchema, e)
+
+	v.Mach.Fork(ctx, e, func() {
+		err := v.hImportSchema(args.Filename)
+		if ctx.Err() != nil {
+			return // expired
+		}
+		if err != nil {
+			v.Mach.EvAddErrState(e, ss.ErrImporting, err, nil)
+		} else {
+			v.Mach.EvAdd1(e, ss.SchemaImported, nil)
+		}
+	})
+}
+
+var _ = ss.RenderingMach
+
+// RenderingMachState renders job SvgJob and updates it every job.freq.
+func (v *Visualizer) RenderingMachState(e *am.Event) {
+	job := am.ParseArgs[A](e.Args).SvgJob
+	if job == nil {
+		return
+	}
+	v.renderJob = job
+
+	ctx := v.Mach.NewStateCtx(ss.RenderingMach, e)
+	v.Mach.Fork(ctx, e, func() {
+		if err := v.renderSvg(ctx, job); err != nil {
+			v.Mach.AddErr(err, nil)
+			v.Mach.Remove1(ss.RenderingMach, nil)
+			return
+		}
+		job.machTimeSum = job.mach.Time(job.states).Sum(nil)
+
+		// TODO perf: bind to AnyState, dont poll
+		ticker := time.NewTicker(job.freq)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return // expired
+			case <-ticker.C:
+				if err := v.updateSvg(ctx, job); err != nil {
+					v.Mach.AddErr(err, nil)
+				}
+			}
+		}
+	})
+}
+
+// RenderingMachEnd clears the current render job.
+func (v *Visualizer) RenderingMachEnd(e *am.Event) {
+	v.renderJob = nil
 }
 
 var _ = ss.ConnectEvent
@@ -148,14 +249,26 @@ func (v *Visualizer) ConnectEventState(e *am.Event) {
 	// TODO port from (d *Debugger) ConnectEventState
 }
 
+var _ = ss.ClientMsg
+
+func (v *Visualizer) ClientMsgEnter(e *am.Event) bool {
+	// TODO port from (d *Debugger) ClientMsgEnter
+	return true
+}
+
+func (v *Visualizer) ClientMsgState(e *am.Event) {
+	// TODO port from (d *Debugger) ClientMsgState
+}
+
 // func (v *Visualizer) GoToMachAddrState(e *am.Event) {
 // 	// TODO GoToMachAddrState time travels to the given address, and optionally
 // 	// 	time. Without time, inherits the current time.
 // 	// TODO parse URL to dbgtypes.MachAddress via Debugger.ReadyState
 // }
 
-func (v *Visualizer) HImportData(filename string) error {
-	// TODO async state
+// SUB HANDLERS
+
+func (v *Visualizer) hImportData(filename string) error {
 	// TODO show error msg (for dump old formats)
 	v.Mach.Log("Importing data from %s\n", filename)
 
@@ -213,9 +326,9 @@ func (v *Visualizer) HImportData(filename string) error {
 	return nil
 }
 
-// ImportSchema imports a machine schema from a YAML file and adds it to the
+// hImportSchema imports a machine schema from a YAML file and adds it to the
 // graph.
-func (v *Visualizer) ImportSchema(filename string) error {
+func (v *Visualizer) hImportSchema(filename string) error {
 	v.Mach.Log("Importing schema from %s\n", filename)
 
 	data, err := os.ReadFile(filename)
@@ -282,6 +395,42 @@ func (v *Visualizer) ImportSchema(filename string) error {
 	return nil
 }
 
+// METHODS
+
+// ImportData imports a telemetry dump and waits for the result.
+func (v *Visualizer) ImportData(ctx context.Context, filename string) error {
+	if v.Mach.Is1(ss.ImportingData) {
+		return fmt.Errorf("import already in progress")
+	}
+	ok := amhelp.Add1Async(ctx, v.Mach, ss.DataImported,
+		ss.ImportingData, am.Pass(&A{Filename: filename}))
+	if !ok {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return am.ErrCanceled
+	}
+
+	return nil
+}
+
+// ImportSchema imports a machine schema and waits for the result.
+func (v *Visualizer) ImportSchema(ctx context.Context, filename string) error {
+	if v.Mach.Is1(ss.ImportingSchema) {
+		return fmt.Errorf("import already in progress")
+	}
+	ok := amhelp.Add1Async(ctx, v.Mach, ss.SchemaImported,
+		ss.ImportingSchema, am.Pass(&A{Filename: filename}))
+	if !ok {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return am.ErrCanceled
+	}
+
+	return nil
+}
+
 // SetMachTime injects machine time (state ticks) into all imported machines,
 // so that states with odd ticks render as active. Ticks are indexed by
 // [amgraph.Machine.StateNames] (eg the YAML state order) and padded with zeros.
@@ -306,42 +455,163 @@ func (v *Visualizer) SetMachTime(ticks am.Time) error {
 	return nil
 }
 
-// yamlStateNames returns the top-level keys of a YAML document, in order.
-// TODO move
-func yamlStateNames(yamlData []byte) []string {
-	var root yaml.Node
-	var stateNames []string
-	if err := yaml.Unmarshal(yamlData, &root); err != nil {
-		return nil
-	}
-
-	var mapNode *yaml.Node
-	if root.Kind == yaml.DocumentNode && len(root.Content) > 0 {
-		mapNode = root.Content[0]
-	} else if root.Kind == yaml.MappingNode {
-		mapNode = &root
-	}
-	if mapNode == nil || mapNode.Kind != yaml.MappingNode {
-		return nil
-	}
-
-	for i := 0; i < len(mapNode.Content); i += 2 {
-		name := strings.TrimSpace(mapNode.Content[i].Value)
-		if name != "" {
-			stateNames = append(stateNames, name)
-		}
-	}
-
-	return stateNames
-}
-
-func (v *Visualizer) Clients() map[string]amgraph.Machine {
+func (v *Visualizer) Machines() map[string]amgraph.Machine {
 	ret := make(map[string]amgraph.Machine)
 	for k, c := range v.Graph.Machines {
 		ret[k] = *c
 	}
 
 	return ret
+}
+
+// MachToSvg renders an SVG of mach limited to states and updates it every
+// freq using layout.
+func (v *Visualizer) MachToSvg(ctx context.Context,
+	mach am.Api, states am.S, path string, freq time.Duration, layout D2Layout,
+) error {
+	// TODO accept a shared gocron scheduler
+
+	if mach == nil {
+		return fmt.Errorf("nil machine")
+	}
+	if v.Mach.Is1(ss.RenderingMach) {
+		return fmt.Errorf("already rendering")
+	}
+	if freq <= 0 {
+		freq = time.Second
+	}
+	if layout == (D2Layout{}) {
+		layout = D2LayoutTala
+	}
+	states = slices.Clone(states)
+	if len(states) == 0 {
+		states = nil
+	}
+	path = svgPath(mach.Id(), states, path)
+
+	if err := v.hImportMach(mach); err != nil {
+		return err
+	}
+
+	args := am.Pass(&A{
+		SvgJob: &svgJob{
+			machId: mach.Id(),
+			mach:   mach,
+			states: states,
+			path:   path,
+			layout: layout,
+			freq:   freq,
+		},
+	})
+	if !amhelp.AddSync(ctx, v.Mach, am.S{ss.Start, ss.RenderingMach}, args) {
+		return am.ErrCanceled
+	}
+
+	return nil
+}
+
+// PRIVATE
+
+// renderSvg renders sched from scratch and caches the SVG DOM.
+func (v *Visualizer) renderSvg(
+	ctx context.Context, sched *svgJob,
+) error {
+	// refresh the visualizer's graph
+	if err := v.hImportMach(sched.mach); err != nil {
+		return err
+	}
+
+	r := NewRenderer(v.Graph, v.Mach.Log)
+	PresetSingle(r)
+	r.RenderMachs = []string{sched.machId}
+	r.RenderAllowlist = sched.states
+	r.OutputFilename = strings.TrimSuffix(sched.path, ".svg")
+	r.OutputMermaid = false
+	r.OutputD2Svg = true
+	r.OutputPng = false
+	r.OutputD2Layout = sched.layout
+	if err := r.GenDiagrams(ctx); err != nil {
+		return err
+	}
+
+	f, err := os.Open(sched.path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+
+	dom, err := goquery.NewDocumentFromReader(f)
+	if err != nil {
+		return err
+	}
+	sched.dom = dom
+
+	return nil
+}
+
+// updateSvg refreshes the diagram if the tracked ticks changed.
+func (v *Visualizer) updateSvg(
+	ctx context.Context, sched *svgJob,
+) error {
+	if ctx.Err() != nil {
+		return nil
+	}
+
+	sum := sched.mach.Time(sched.states).Sum(nil)
+	if sched.dom != nil && sum == sched.machTimeSum {
+		return nil
+	}
+
+	// missing DOM cache, render from scratch
+	if sched.dom == nil {
+		if err := v.renderSvg(ctx, sched); err != nil {
+			return err
+		}
+		sched.machTimeSum = sched.mach.Time(sched.states).Sum(nil)
+		return nil
+	}
+
+	// update the cached DOM, no export needed
+	index := sched.states
+	if len(index) == 0 {
+		index = sched.mach.StateNames()
+	}
+	err := UpdateCache(ctx, sched.path, sched.dom, &Filters{
+		MachId: sched.machId,
+		Index:  index,
+		Active: sched.mach.ActiveStates(sched.states),
+	})
+	if err != nil {
+		return err
+	}
+	sched.machTimeSum = sum
+
+	return nil
+}
+
+// hImportMach mirrors mach into graph. TODO AI inline
+func (v *Visualizer) hImportMach(mach am.Api) error {
+	serialized, schema, err := mach.Export()
+	if err != nil {
+		return err
+	}
+	id := serialized.ID
+	hash := amhelp.SchemaHash(schema)
+	graph := v.Graph
+
+	// update in place, unless the schema changed
+	if gm, ok := graph.Machines[id]; ok && gm.SchemaHash == hash {
+		gm.Serialized = serialized
+		gm.MTimeSum = serialized.Time.Sum(nil)
+		return nil
+	}
+
+	return graph.AddMachine(&amgraph.Machine{
+		Serialized: serialized,
+		SchemaHash: hash,
+		Schema:     schema,
+		Parent:     mach.ParentId(),
+	})
 }
 
 // ///// ///// /////
@@ -963,6 +1233,32 @@ func (r *Renderer) renderMachIds() []string {
 
 // ///// ///// /////
 
+// A contains args for the Visualizer states.
+type A struct {
+	am.ArgsBase `json:"-"`
+
+	Filename string
+	SvgJob   *svgJob
+}
+
+// ArgsPrefix returns the args prefix.
+func (A) ArgsPrefix() string {
+	return "vis"
+}
+
+// svgJob tracks a rendered machine and its SVG cache.
+type svgJob struct {
+	machId string
+	mach   am.Api
+	states am.S
+	path   string
+	layout D2Layout
+	freq   time.Duration
+	dom    *goquery.Document
+	// machTimeSum is the sum of tracked state ticks at the last update.
+	machTimeSum uint64
+}
+
 func IsStateInherited(state string, machStates am.S) bool {
 	if state == am.StateException {
 		return true
@@ -981,6 +1277,48 @@ func IsStateInherited(state string, machStates am.S) bool {
 	}
 
 	return false
+}
+
+// yamlStateNames returns the top-level keys of a YAML document, in order.
+func yamlStateNames(yamlData []byte) []string {
+	var root yaml.Node
+	var stateNames []string
+	if err := yaml.Unmarshal(yamlData, &root); err != nil {
+		return nil
+	}
+
+	var mapNode *yaml.Node
+	if root.Kind == yaml.DocumentNode && len(root.Content) > 0 {
+		mapNode = root.Content[0]
+	} else if root.Kind == yaml.MappingNode {
+		mapNode = &root
+	}
+	if mapNode == nil || mapNode.Kind != yaml.MappingNode {
+		return nil
+	}
+
+	for i := 0; i < len(mapNode.Content); i += 2 {
+		name := strings.TrimSpace(mapNode.Content[i].Value)
+		if name != "" {
+			stateNames = append(stateNames, name)
+		}
+	}
+
+	return stateNames
+}
+
+// svgPath resolves and normalizes the SVG output path.
+func svgPath(machId string, states am.S, path string) string {
+	if path == "" {
+		tracked := slices.Clone(states)
+		slices.Sort(tracked)
+		path = fmt.Sprintf("./%s-%s.svg", machId, tracked.Hash())
+	}
+	if !strings.HasSuffix(strings.ToLower(path), ".svg") {
+		path += ".svg"
+	}
+
+	return path
 }
 
 // ///// ///// /////

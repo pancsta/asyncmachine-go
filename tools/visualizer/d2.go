@@ -411,19 +411,19 @@ func compileD2(
 	slogLogger := slog.New(slog.NewJSONHandler(os.Stdout, &opts))
 	ctx = d2log.With(ctx, slogLogger)
 	ruler, _ := textmeasure.NewRuler()
-	layoutStr := string(layout)
+	layoutStr := layout.Value
 	layoutResolver := func(engine string) (d2graph.LayoutGraph, error) {
-		switch D2Layout(strings.ToLower(engine)) {
-		case D2LayoutTala:
+		switch strings.ToLower(engine) {
+		case D2LayoutTala.Value:
 			return d2talalayout.DefaultLayout, nil
-		case D2LayoutDagre:
+		case D2LayoutDagre.Value:
 			return d2dagrelayout.DefaultLayout, nil
 		default:
 			return d2elklayout.DefaultLayout, nil
 		}
 	}
 	routerResolver := func(engine string) (d2graph.RouteEdges, error) {
-		if D2Layout(strings.ToLower(engine)) == D2LayoutTala {
+		if strings.ToLower(engine) == D2LayoutTala.Value {
 			return d2talalayout.RouteEdges, nil
 		}
 		return nil, nil
