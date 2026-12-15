@@ -159,8 +159,7 @@ var (
 
 // MSGS
 
-// TODO support other formats - msgpack, json, tinygo json
-// TODO optimize: shorten names
+// TODO perf: shorten names via gob.GobEncoder
 
 // MsgCliHello is the client saying hello to the server.
 type MsgCliHello struct {

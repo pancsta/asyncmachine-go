@@ -7,6 +7,7 @@
 
 - [Examples](#examples)
   - [**aRPC**](/examples/arpc)
+  - [**aRPC WireGuard**](/examples/arpc-wireguard)
   - [**Basic**](/examples/basic)
   - [**CLI**](/examples/cli)
   - [**CLI Daemon**](/examples/cli_daemon)
@@ -20,6 +21,7 @@
   - [DAG Dependency Graph](/examples/dag_dependency_graph/dependency_graph.go)
   - [Fan Out Fan In](/examples/fan_out_in/example_fan_out_in.go)
   - [FSM - Finite State Machine](/examples/fsm/fsm_test.go)
+  - [Mach Diagram](/examples/mach_diagram/mach_diagram.go)
   - [NFA - Nondeterministic Finite Automaton](/examples/nfa/nfa_test.go)
   - [PATH Watcher](/examples/path_watcher/watcher.go)
   - [Pipes](/examples/pipes/example_pipes.go)
@@ -48,6 +50,13 @@ aRPC client and server example.
 
 - `#rpc #client #server #template`
 - [origin](/pkg/rpc/README.md)
+
+### [aRPC WireGuard](/examples/arpc-wireguard)
+
+aRPC client and server over a WireGuard tunnel via `am-relay` API.
+
+- `#arpc #client #server #wireguard #tunnel #template #relay`
+- [origin](/tools/cmd/am-relay/README.md#wireguard)
 
 ### [Basic](/examples/basic)
 
@@ -122,6 +131,13 @@ Classic FSM example.
 
 - `#relations #handlers #negotiation #auto`
 - [origin](https://en.wikipedia.org/wiki/Finite-state_machine)
+
+### [Mach Diagram](/examples/mach_diagram/mach_diagram.go)
+
+Live SVG diagram of a machine, rendered with `/tools/visualizer`.
+
+- `#diagram #visualizer #ui`
+- [origin](/tools/visualizer)
 
 ### [NFA - Nondeterministic Finite Automaton](/examples/nfa/nfa_test.go)
 

@@ -42,6 +42,34 @@ go install github.com/pancsta/asyncmachine-go/tools/cmd/am-vis@latest
 go run github.com/pancsta/asyncmachine-go/tools/cmd/am-vis@latest
 ```
 
+## Quick API Usage
+
+`Visualizer.MachToSvg` renders a live SVG of a single machine, limited to a
+group of states and updated every `freq`.
+
+```go
+import (
+	"time"
+
+	amvis "github.com/pancsta/asyncmachine-go/tools/visualizer"
+	ssvis "github.com/pancsta/asyncmachine-go/tools/visualizer/states"
+)
+
+vis, err := amvis.New(ctx, "my-app")
+if err != nil {
+	panic(err)
+}
+err = vis.MachToSvg(ctx, myMach, myStates.Groups.Diagram,
+	"mach_diagram.svg", time.Second, amvis.D2LayoutTala,
+)
+if err != nil {
+	panic(err)
+}
+
+// stop rendering
+vis.Mach.Remove1(ssvis.VisualizerStates.RenderingMach, nil)
+```
+
 ## Features
 
 Commands:

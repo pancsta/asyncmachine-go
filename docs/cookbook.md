@@ -25,6 +25,8 @@ See also:
   - [Logging args](#logging-args)
   - [Minimal machine init](#minimal-machine-init)
   - [Common machine init](#common-machine-init)
+  - [Full machine init](#full-machine-init)
+  - [Dynamic machine init (DynMach)](#dynamic-machine-init)
   - [Waiting (subscriptions)](#waiting-subscriptions)
   - [State Targeting](#state-targeting)
   - [Synchronous state (single)](#synchronous-state-single)
@@ -45,6 +47,8 @@ See also:
   - [Custom exception handler](#custom-exception-handler)
   - [State definition](#state-definition)
   - [Schema template](#schema-template)
+  - [Nested schemas](#nested-schemas)
+  - [Extending states](#extending-states)
   - [Transition-aware handler](#transition-aware-handler)
   - [Batch data into a single transition](#batch-data-into-a-single-transition)
   - [Switch a state group](#switch-a-state-group)
@@ -61,6 +65,7 @@ See also:
   - [NetworkGraph](#networkgraph)
   - [Graph DB](#graph-db)
   - [Graph History](#graph-history)
+  - [Machine SVG Diagram](#machine-svg-diagram)
   - [Define typesafe args per state](#define-typesafe-args-per-state)
   - [Expose typesafe args to aRPC](#expose-typesafe-args-to-arpc)
   - [Pass typesafe args](#pass-typesafe-args)
@@ -279,6 +284,49 @@ mach, err := am.NewCommon(ctx, "mach1", ss.Schema, ss.Names(), nil, nil, &am.Opt
     LogLevel: am.LogChanges,
     Parent: machParent,
 })
+```
+
+## Full machine init
+
+```go
+// DisposedHandlers is initialized by FullMach, ExceptionHandler is nil-safe.
+type Handlers struct {
+    *am.ExceptionHandler
+    *ssam.DisposedHandlers
+}
+
+ret, err := amnew.FullMach(amnew.FullMachParams[
+    ss.StatesDef, ss.GroupsDef]{
+
+    Ctx:      ctx,
+    Id:       "mach1",
+    Schema:   ss.Schema,
+    States:   ss.States,
+    Groups:   ss.Groups,
+    Handlers: &Handlers{},
+})
+mach := ret.Mach
+```
+
+## Dynamic machine init
+
+```go
+mach, err := amnew.DynMach(ctx,
+    am.Schema{
+        "Foo": {Auto: true, Require: am.S{"Bar"}},
+        "Bar": {},
+    },
+    map[string]am.HandlerNegotiation{
+        "Foo" + am.SuffixEnter: func(e *am.Event) bool {
+            return false
+        },
+    },
+    map[string]am.HandlerFinal{
+        "Foo" + am.SuffixState: func(e *am.Event) {
+        },
+    },
+    am.S{"Foo"},
+)
 ```
 
 ## Waiting (subscriptions)
@@ -520,7 +568,8 @@ func (h *Handlers) DownloadingFileState(e *am.Event) {
     ctx := h.mach.NewStateCtx("DownloadingFile")
     h.mach.Fork(ctx, e, func() {
         print("DownloadingFileState.Fork")
-        // nested unblocking goes without [e], which is not valid at this point
+        // nested unblocking goes without [e], which is not [am.Event.Valid]
+        // at this point
         h.Mach.Go(ctx, func() {
             fmt.Println("DownloadingFileState.Go")
         })
@@ -678,6 +727,75 @@ var BasicSchema = am.Schema{
     ssB.Start:       {},
     ssB.Ready:       {Require: S{ssB.Start}},
     ssB.Healthcheck: {},
+}
+```
+
+## Nested schemas
+
+```go
+// nested
+
+type NestedStatesDef struct {
+    *am.StatesBaseNested
+
+    Nested1 string
+    Nested2 string
+    Nested3 string
+}
+
+var NestedSchema = am.Schema{
+    ssN.Nested1: {},
+    ssN.Nested2: {Multi: true},
+    ssN.Nested3: {Multi: true},
+}
+
+// outer
+
+type MachStatesDef struct {
+    *am.StatesBase
+
+    Heartbeat string
+    Parent1   *NestedStatesDef
+}
+
+var BasicSchema = am.Schema{}.Merge(
+    // prefix with "Parent1"
+    ssM.Parent1.Nest(NestedSchema, ssN.Names()),
+    am.Schema{
+        ssM.Heartbeat: {},
+        // override a nested state
+        ssM.Parent1.Prefix() + ssN.Nested3: {},
+    })
+
+// init
+
+var (
+    ssM = am.NewStates(MachStatesDef{})
+    ssN = am.NewStates(NestedStatesDef{})
+)
+```
+
+```go
+var _ = ssM.Parent1.Nested1 // "Parent1Nested1"
+
+func (h *Handlers) Parent1Nested1State(e *am.Event) {
+    // ...
+}
+```
+
+## Extending states
+
+Shared state definitions can be extended on a relations-level with `am.State`
+methods, instead of overriding the whole state.
+
+```go
+var MyMachStatesDef = am.Schema{
+    // inject custom states into Connected, keeping its relations
+    ss.ConnectedStates.Connected: ss.ConnectedSchema[ss.ConnectedStates.Connected].Extend(
+        am.State{
+            Remove: am.S{"RetryingConn"},
+            Add:    am.S{"Handshaking"},
+        }),
 }
 ```
 
@@ -898,6 +1016,16 @@ histGraph, _ := amgraph.NewHistoryGraph(g, []*gorm.DB{shard0, shard1},
         StoreTransitions: true,
     }})
 ```
+
+## Machine SVG Diagram
+
+```go
+vis, err := amvis.New(ctx, "vis")
+err = vis.MachToSvg(ctx, mach, states.Groups.Diagram,
+    "mach_diagram.svg", time.Second, amvis.D2LayoutTala)
+```
+
+- See: [`/examples/mach_diagram`](/examples/mach_diagram)
 
 ## Define typesafe args per state
 
