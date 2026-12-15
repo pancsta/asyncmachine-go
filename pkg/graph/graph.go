@@ -292,6 +292,8 @@ func (g *Graph) AddMachine(gmach *Machine) error {
 			{states: state.Require, relType: am.RelationRequire},
 			{states: state.Add, relType: am.RelationAdd},
 			{states: state.Remove, relType: am.RelationRemove},
+			// TODO after
+			// TODO amhelp.FullSchema handler mutations
 		}
 		for _, item := range toAdd {
 			for _, relState := range item.states {
@@ -309,7 +311,7 @@ func (g *Graph) AddMachine(gmach *Machine) error {
 		}
 	}
 
-	if err := g.store.addBatch(verts, edges); err != nil {
+	if err := g.store.addMachineBatch(id, verts, edges); err != nil {
 		return err
 	}
 

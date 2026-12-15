@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/mlange-42/ark/ecs"
@@ -564,6 +565,43 @@ func (s *store) addBatch(vertices []*Vertex, edges []Edge) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	return s.addBatchUnlocked(vertices, edges)
+}
+
+// addMachineBatch replaces a machine's relation edges, then adds missing
+// vertices and edges.
+func (s *store) addMachineBatch(
+	id string, vertices []*Vertex, edges []Edge,
+) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	// relation edges are owned by the machine and get replaced
+	prefix := id + ":"
+	for key, e := range s.edges {
+		if !strings.HasPrefix(key.source, prefix) {
+			continue
+		}
+		if !s.require.has(e) && !s.add.has(e) &&
+			!s.remove.has(e) && !s.after.has(e) {
+			continue
+		}
+		s.require.clear(e)
+		s.add.clear(e)
+		s.remove.clear(e)
+		s.after.clear(e)
+		if s.edgeIsEmpty(e, key) {
+			s.world.RemoveEntity(e)
+			delete(s.edges, key)
+			s.removePipesUnlocked(key)
+		}
+	}
+
+	return s.addBatchUnlocked(vertices, edges)
+}
+
+// addBatchUnlocked is addBatch without locking. The caller must hold the lock.
+func (s *store) addBatchUnlocked(vertices []*Vertex, edges []Edge) error {
 	// vertices
 	newVerts := make([]*Vertex, 0, len(vertices))
 	seen := make(map[string]struct{}, len(vertices))
@@ -686,6 +724,21 @@ func (s *store) clearEdgeData(e ecs.Entity) {
 	s.add.clear(e)
 	s.remove.clear(e)
 	s.after.clear(e)
+}
+
+// edgeIsEmpty returns true when an edge has no metadata components and no
+// pipes. The caller must hold the lock.
+func (s *store) edgeIsEmpty(e ecs.Entity, key edgeKey) bool {
+	if s.has.has(e) || s.connTo.has(e) || s.childOf.has(e) ||
+		s.hasTag.has(e) {
+		return false
+	}
+	if len(s.pipes[key]) > 0 {
+		return false
+	}
+
+	return !s.require.has(e) && !s.add.has(e) && !s.remove.has(e) &&
+		!s.after.has(e)
 }
 
 // edgeData projects the typed components of an edge entity into [EdgeData].

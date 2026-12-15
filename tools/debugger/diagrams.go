@@ -757,7 +757,11 @@ func (d *Debugger) diagramsLayout() amvis.D2Layout {
 	if d.params.OutputDiagLayout == types.ParamsDiagLayoutNone {
 		return amvis.D2LayoutTala
 	}
-	return amvis.D2Layout(d.params.OutputDiagLayout.Value)
+	layout := amvis.D2Layouts.Parse(d.params.OutputDiagLayout.Value)
+	if layout == nil {
+		return amvis.D2LayoutElk
+	}
+	return *layout
 }
 
 func (d *Debugger) diagramsMachRender(
