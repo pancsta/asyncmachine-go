@@ -276,3 +276,10 @@ func TestAddrsFromDir(t *testing.T) {
 	assert.Equal(t, NamedAddr{Name: "a.addr", Addr: "localhost:1"}, addrs[0])
 	assert.Equal(t, NamedAddr{Name: "b.addr", Addr: "localhost:2"}, addrs[1])
 }
+
+func TestValidateConnectAddrUnix(t *testing.T) {
+	assert.NoError(t, validateConnectAddr("/tmp/my.sock"))
+	assert.NoError(t, validateConnectAddr("./my.sock"))
+	assert.NoError(t, validateConnectAddr("localhost:8090"))
+	assert.Error(t, validateConnectAddr("my.sock"))
+}

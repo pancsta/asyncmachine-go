@@ -148,7 +148,7 @@ func (m *Mux) StartState(e *am.Event) {
 		// create a listener if not provided TODO websockets
 		if m.Listener == nil {
 			// use Start as the context
-			lis, err := listenTCP(ctx, "tcp4", addr)
+			lis, err := listenAddr(ctx, addr)
 			if err != nil {
 				// add err to mach
 				AddErrNetwork(e, mach, err)

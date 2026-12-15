@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -754,4 +755,70 @@ func TestLivepageCliConflict(t *testing.T) {
 	out, err := cmd.CombinedOutput()
 	require.Error(t, err)
 	assert.Contains(t, string(out), "livepage is not supported in CLI mode")
+}
+
+// startUnixServer starts a REPL on a Unix domain socket, with an addr file.
+func startUnixServer(t *testing.T) (*am.Machine, string, string) {
+	t.Helper()
+	if runtime.GOOS == "windows" || runtime.GOARCH == "wasm" {
+		t.Skip("unix sockets are not supported")
+	}
+
+	mach := utils.NewRelsNetSrc(t, nil)
+	dir := t.TempDir()
+	sock := filepath.Join(dir, "repl.sock")
+	err := rpc.MachRepl(mach, sock, &rpc.ReplOpts{
+		AddrDir:           dir,
+		InternalForceTest: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	addrFile := filepath.Join(dir, mach.Id()+"-repl.addr")
+	require.Eventually(t, func() bool {
+		_, err := os.Stat(addrFile)
+		return err == nil
+	}, 5*time.Second, 10*time.Millisecond)
+
+	content, err := os.ReadFile(addrFile)
+	require.NoError(t, err)
+	assert.Equal(t, sock, strings.TrimSpace(string(content)))
+
+	return mach, sock, addrFile
+}
+
+func TestArpcUnix(t *testing.T) {
+	mach, addr, addrFile := startUnixServer(t)
+
+	// raw Unix socket path
+	runArpc(t, []string{addr}, "add", mach.Id(), "B")
+	<-mach.When1(sst.B, nil)
+	assert.True(t, mach.Is1(sst.B))
+
+	// via a *.addr file containing the socket path
+	runArpcConn(t, []string{"-f", addrFile, "-w=false"},
+		"remove", mach.Id(), "B")
+	<-mach.WhenNot1(sst.B, nil)
+	assert.False(t, mach.Is1(sst.B))
+}
+
+// runArpcConn runs arpc with raw connection flags.
+func runArpcConn(t *testing.T, connArgs []string, args ...string) string {
+	t.Helper()
+
+	cmdArgs := append([]string{}, connArgs...)
+	cmdArgs = append(cmdArgs, "--")
+	cmdArgs = append(cmdArgs, args...)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	out, err := exec.CommandContext(ctx, arpcBin, cmdArgs...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("arpc command failed: %v\nOutput: %s", err, out)
+	}
+	t.Logf("arpc output: %s", out)
+
+	return string(out)
 }
