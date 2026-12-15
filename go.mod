@@ -100,6 +100,7 @@ require (
 	golang.org/x/term v0.48.0
 	golang.org/x/text v0.44.0
 	golang.org/x/tools v0.53.0
+	golang.zx2c4.com/wireguard v0.0.0-20261024220952-b3bc704ef0ee
 	google.golang.org/grpc v1.85.0
 	google.golang.org/protobuf v1.36.12
 	gopkg.in/yaml.v3 v3.0.1
@@ -110,8 +111,11 @@ require (
 
 require (
 	github.com/d2lang/brotli v0.1.0 // indirect
+	github.com/google/btree v1.1.2 // indirect
 	github.com/yuin/goldmark/v2 v2.1.16 // indirect
 	golang.org/x/mod v0.43.0 // indirect
+	golang.zx2c4.com/wintun v0.0.0-20230126152724-0fa3db229ce2 // indirect
+	gvisor.dev/gvisor v0.0.0-20250503011706-39ed1f5ac29c // indirect
 )
 
 require (

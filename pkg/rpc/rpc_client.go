@@ -55,6 +55,9 @@ type ClientOpts struct {
 	WebSocket string
 	// Pubkey to be sent as Bearer token for WebSocket connections.
 	WebSocketPubKey string
+	// Dial is an optional custom dialer for TCP conns (eg a WireGuard tunnel).
+	// Ignored when [ClientOpts.WebSocket] is set.
+	Dial func(ctx context.Context, network, addr string) (net.Conn, error)
 	// Forcefully disable am-dbg conns for netmachs.
 	DebugDisable bool
 }
@@ -356,11 +359,19 @@ func (c *Client) ConnectingState(e *am.Event) {
 			c.Conn.Store(&conn)
 
 		} else if c.Conn.Load() == nil {
-			d := net.Dialer{
-				Timeout: timeout,
-			}
 			mach.Log("dialing TCP %s", c.Addr)
-			conn, err := d.DialContext(ctx, "tcp4", c.Addr)
+			var conn net.Conn
+			var err error
+			if c.Opts.Dial != nil {
+				dCtx, cancel := context.WithTimeout(ctx, timeout)
+				conn, err = c.Opts.Dial(dCtx, "tcp4", c.Addr)
+				cancel()
+			} else {
+				d := net.Dialer{
+					Timeout: timeout,
+				}
+				conn, err = d.DialContext(ctx, "tcp4", c.Addr)
+			}
 			if ctx.Err() != nil {
 				return // expired
 			}

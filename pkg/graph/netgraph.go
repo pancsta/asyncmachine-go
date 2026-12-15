@@ -1,5 +1,7 @@
 package graph
 
+// TODO NetworkGraph as state machine
+
 import (
 	"context"
 	"crypto/cipher"
@@ -207,10 +209,11 @@ type NetworkGraphOpts struct {
 	// SinkLocalAddr optionally binds sinks to a specific local address, eg
 	// "127.1.2.3:0". Useful when many sinks share the default local address.
 	SinkLocalAddr string
-	// Listener optionally creates the datagram listener. Tests only, nil uses
-	// UDP.
+	// Listener optionally creates the datagram listener. Useful for tests and
+	// custom transports, nil uses UDP.
 	Listener func(addr string) (net.PacketConn, error)
-	// Dial optionally creates a datagram sink conn. Tests only, nil uses UDP.
+	// Dial optionally creates a datagram sink conn. Useful for tests and custom
+	// transports, nil uses UDP.
 	Dial func(addr string) (net.Conn, error)
 	// Cipher optionally encrypts all graph datagrams with a PSK. The same keys
 	// must be configured on peers. See [NewCipher].

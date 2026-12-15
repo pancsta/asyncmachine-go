@@ -21,8 +21,10 @@ type WsTcpTun struct {
 	// Incoming WebSocket connection
 	WsConn *websocket.Conn
 	// TCP addr to listen on
-	TcpAddr    string
-	TcpLn      net.Listener
+	TcpAddr string
+	TcpLn   net.Listener
+	// Listener factory, eg to listen via WireGuard
+	Listen     ListenFunc
 	RemoteAddr string
 	RemoteId   string
 }
@@ -39,6 +41,7 @@ func NewWsTcpTun(
 
 		WsConn:     wsConn,
 		TcpAddr:    addr,
+		Listen:     listenTCP,
 		RemoteAddr: remoteAddr,
 		RemoteId:   idRemote,
 	}
@@ -97,8 +100,7 @@ func (t *WsTcpTun) TcpListenState(e *am.Event) {
 	ctx := t.Mach.NewStateCtx(ssR.Start)
 
 	t.Mach.Fork(ctx, e, func() {
-		var lc net.ListenConfig
-		ln, err := lc.Listen(ctx, "tcp", t.TcpAddr)
+		ln, err := t.Listen(ctx, "tcp", t.TcpAddr)
 		if err != nil {
 			t.Mach.EvAddErr(e, err, nil)
 			return

@@ -76,12 +76,17 @@ type CliArgs struct {
 	WasmEnable    bool   `arg:"--wasm" help:"WebSockets to local TCP listeners for WASM (uses --http-addr)"`
 	WasmStaticDir string `arg:"--wasm-static-dir" help:"Directory with static files to serve (optional)"`
 
+	// wireguard
+
+	WireGuardConfigs []string `arg:"--wireguard,separate" placeholder:"CONFIG" help:"WireGuard config files (wg-quick format), first is primary and the rest are fallbacks"`
+
 	// internal
 
 	RotateDbg *ArgsRotateDbg `arg:"-"`
 	Wasm      *ArgsWasm      `arg:"-"`
 	ArpcToDbg *ArgsArpcToDbg `arg:"-"`
 	Graph     *ArgsGraph     `arg:"-"`
+	Wg        *ArgsWireGuard `arg:"-"`
 	Output    OutputFunc     `arg:"-"`
 	Parent    am.Api         `arg:"-"`
 	// Machines exposed via --rest. Defaults to the relay machine.
@@ -152,15 +157,32 @@ func (a *CliArgs) ResolveCLI() {
 			DbgAddr: a.ArpcToDbgDbgAddr,
 		}
 	}
+	if len(a.WireGuardConfigs) > 0 {
+		a.Wg = &ArgsWireGuard{
+			ConfigFiles: a.WireGuardConfigs,
+		}
+	}
 }
 
 // AnyEnabled returns true if at least one relay feature is enabled.
 func (a *CliArgs) AnyEnabled() bool {
 	return a.RotateDbg != nil || a.Wasm != nil || a.ArpcToDbg != nil ||
-		a.Convert != nil ||
+		a.Convert != nil || a.Wg != nil ||
 		a.DbgEnable || a.WasmEnable || a.ArpcToDbgEnable ||
 		a.Rest || a.Grpc || a.GraphEnable || a.GraphDb || a.GraphHist ||
-		a.Graph != nil
+		len(a.WireGuardConfigs) > 0 || a.Graph != nil
+}
+
+// ArgsWireGuard configures an in-process userspace WireGuard endpoint.
+type ArgsWireGuard struct {
+	// ConfigFiles are wg-quick configs - the first is the primary one, the rest
+	// are fallbacks. Only one endpoint is active at a time.
+	ConfigFiles []string
+	// EndpointTimeout is the initial handshake timeout. Default 10s.
+	EndpointTimeout time.Duration
+	// DeadTimeout is the no-handshake timeout of an established tunnel.
+	// Default 3m.
+	DeadTimeout time.Duration
 }
 
 // ArgsRotateDbg converts dbg dumps to other formats / versions.
