@@ -843,7 +843,6 @@ func (r *Repl) newRpcClient(
 ) (*replClient, error) {
 	ctx := r.Mach.NewStateCtx(ss.Start)
 
-	parsed := strings.Split(addr.Addr, "/")
 	// empty schema RPC client (`rc-WDHASH-0` for 1st client) TODO what?
 	// the suffix makes the client IDs unique per REPL process
 	id := strings.Replace(r.Mach.Id(), "repl-", "", 1) + "-" + idSuffix + "-" +
@@ -852,8 +851,12 @@ func (r *Repl) newRpcClient(
 		Parent:       r.Mach,
 		DebugDisable: true,
 	}
-	if len(parsed) > 1 {
-		opts.WebSocket = parsed[1]
+	// host:port/path is a WebSocket path, Unix paths are used as-is
+	if !arpc.IsUnixAddr(addr.Addr) {
+		parsed := strings.Split(addr.Addr, "/")
+		if len(parsed) > 1 {
+			opts.WebSocket = parsed[1]
+		}
 	}
 	client, err := arpc.NewClient(ctx, addr.Addr, id, am.Schema{}, opts)
 	if err != nil {

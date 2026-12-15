@@ -24,6 +24,7 @@ import (
 	"github.com/pancsta/asyncmachine-go/internal/utils"
 	amhelp "github.com/pancsta/asyncmachine-go/pkg/helpers"
 	am "github.com/pancsta/asyncmachine-go/pkg/machine"
+	arpc "github.com/pancsta/asyncmachine-go/pkg/rpc"
 	ssrpc "github.com/pancsta/asyncmachine-go/pkg/rpc/states"
 	ssam "github.com/pancsta/asyncmachine-go/pkg/states"
 )
@@ -47,22 +48,32 @@ var (
 var (
 	title   = "aRPC REPL for asyncmachine.dev"
 	example = Sp(`
-	- REPL from an addr
-	  $ arpc localhost:6452
-	- REPL from a file
-	  $ arpc -f mymach.addr
-	- REPL in the browser (livepage)
-	  $ arpc localhost:6452 --livepage
-	- CLI add states with args
-	  $ arpc localhost:6452 -- add mach1 Foo Bar \
-	    --arg name1 --val val1
-	- CLI add states with args to the first machine
-	  $ arpc localhost:6452 -- add . Foo Bar \
-	    --arg name1 --val val1
-	- CLI wait on 2 states to be active
-	  $ arpc localhost:6452 -- when mach1 Foo Bar
-	- CLI add states to a group of machines
-	  $ arpc localhost:6452 -- group-add -r ma.\* Foo Bar
+	
+		REPL:
+		
+		- REPL from an addr
+		  $ arpc localhost:6452
+		- REPL from a Unix socket
+		  $ arpc /tmp/my.sock
+		- REPL from a file
+		  $ arpc -f mymach.addr
+		- REPL from a dir
+		  $ arpc -d mymachs
+		- REPL in the browser (livepage)
+			$ arpc localhost:6452 --livepage
+		
+		CLI:
+			
+		- CLI add states with args
+		  $ arpc localhost:6452 -- add mach1 Foo Bar \
+		    --arg name1 --val val1
+		- CLI add states with args to the first machine
+		  $ arpc localhost:6452 -- add . Foo Bar \
+		    --arg name1 --val val1
+		- CLI wait on 2 states to be active
+		  $ arpc localhost:6452 -- when mach1 Foo Bar
+		- CLI add states to a group of machines
+		  $ arpc localhost:6452 -- group-add -r ma.\* Foo Bar
 `)
 )
 
@@ -890,12 +901,14 @@ func rootRun(
 	if err != nil {
 		return err
 	}
-	isAddr := false
 	addrToParse := args[0]
-	if host, port, err := net.SplitHostPort(addrToParse); err == nil &&
-		host != "" && port != "" {
+	isAddr := arpc.IsUnixAddr(addrToParse)
+	if !isAddr {
+		if host, port, err := net.SplitHostPort(addrToParse); err == nil &&
+			host != "" && port != "" {
 
-		isAddr = true
+			isAddr = true
+		}
 	}
 
 	// validate flags

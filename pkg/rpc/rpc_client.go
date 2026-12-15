@@ -192,6 +192,9 @@ func NewClient(
 	if amhelp.IsWasm() && opts.WebSocket == "" {
 		opts.WebSocket = "/"
 	}
+	if IsUnixAddr(addr) && opts.WebSocket != "" {
+		return nil, nofmt.Errorf("WebSocket is not supported for Unix sockets")
+	}
 
 	c := &Client{
 		Id:                 id,
@@ -359,14 +362,17 @@ func (c *Client) ConnectingState(e *am.Event) {
 			c.Conn.Store(&conn)
 
 		} else if c.Conn.Load() == nil {
-			mach.Log("dialing TCP %s", c.Addr)
+			mach.Log("dialing %s", c.Addr)
 			var conn net.Conn
 			var err error
-			if c.Opts.Dial != nil {
+			switch {
+			case IsUnixAddr(c.Addr):
+				conn, err = dialAddr(ctx, c.Addr, timeout)
+			case c.Opts.Dial != nil:
 				dCtx, cancel := context.WithTimeout(ctx, timeout)
 				conn, err = c.Opts.Dial(dCtx, "tcp4", c.Addr)
 				cancel()
-			} else {
+			default:
 				d := net.Dialer{
 					Timeout: timeout,
 				}

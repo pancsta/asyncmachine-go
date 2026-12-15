@@ -192,6 +192,9 @@ func NewServer(
 	if opts.WebSocket && amhelp.IsWasm() {
 		return nil, nofmt.Errorf("WebSocket server not supported in browser WASM")
 	}
+	if opts.WebSocket && IsUnixAddr(addr) {
+		return nil, nofmt.Errorf("WebSocket server not supported for Unix sockets")
+	}
 
 	// check the source
 	if stateSource == nil {
@@ -474,7 +477,7 @@ func (s *Server) RpcStartingState(e *am.Event) {
 		} else {
 			// create a listener if not provided
 			// use Start as the context
-			lis, err := listenTCP(ctxStart, "tcp4", s.Addr)
+			lis, err := listenAddr(ctxStart, s.Addr)
 			if err != nil {
 				// add err to mach
 				AddErrNetwork(e, mach, err)

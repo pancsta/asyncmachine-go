@@ -57,6 +57,63 @@ var ss = states.SharedStates
 
 var Pass = am.Pass
 
+// ErrUnixUnsupported indicates Unix domain sockets are not supported on this
+// platform.
+var ErrUnixUnsupported = errors.New("unix domain sockets are not supported")
+
+// IsUnixAddr reports whether addr is a Unix domain socket path. Absolute paths
+// (/tmp/my.sock) and ./ or ../ relative paths are supported. TCP (host:port)
+// and TCP+WS (host:port/path) addresses are not.
+func IsUnixAddr(addr string) bool {
+	a := strings.TrimSpace(addr)
+	if a == "" {
+		return false
+	}
+
+	// host:port/path is a TCP addr with a WebSocket path
+	if i := strings.IndexByte(a, '/'); i > 0 {
+		if _, _, err := net.SplitHostPort(a[:i]); err == nil {
+			return false
+		}
+	}
+	// host:port, optionally followed by a trailing slash (WS marker)
+	if _, _, err := net.SplitHostPort(strings.TrimSuffix(a, "/")); err == nil {
+		return false
+	}
+
+	return strings.HasPrefix(a, "/") ||
+		strings.HasPrefix(a, "./") ||
+		strings.HasPrefix(a, "../")
+}
+
+// listenAddr creates a TCP or Unix domain socket listener.
+func listenAddr(ctx context.Context, addr string) (net.Listener, error) {
+	if IsUnixAddr(addr) {
+		return listenUnix(ctx, addr)
+	}
+
+	return listenTCP(ctx, "tcp4", addr)
+}
+
+// dialAddr dials a TCP or Unix domain socket address.
+func dialAddr(
+	ctx context.Context, addr string, timeout time.Duration,
+) (net.Conn, error) {
+	if IsUnixAddr(addr) {
+		dCtx := ctx
+		if timeout > 0 {
+			var cancel context.CancelFunc
+			dCtx, cancel = context.WithTimeout(ctx, timeout)
+			defer cancel()
+		}
+
+		return dialUnix(dCtx, addr)
+	}
+
+	d := net.Dialer{Timeout: timeout}
+	return d.DialContext(ctx, "tcp4", addr)
+}
+
 // ///// ///// /////
 
 // ///// TYPES
@@ -1054,6 +1111,10 @@ func MachReplWs(mach am.Api, addr string, opts *ReplOpts) (*Server, error) {
 
 	if amhelp.IsTestRunner() {
 		return nil, nil
+	}
+
+	if IsUnixAddr(addr) {
+		return nil, nofmt.Errorf("WebSocket REPL not supported for Unix sockets")
 	}
 
 	if addr == "" {
