@@ -4,6 +4,8 @@ import (
 	"context"
 	"net"
 	"os"
+	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -16,6 +18,7 @@ import (
 	am "github.com/pancsta/asyncmachine-go/pkg/machine"
 	arpc "github.com/pancsta/asyncmachine-go/pkg/rpc"
 	"github.com/pancsta/asyncmachine-go/pkg/telemetry/dbg"
+	"github.com/stretchr/testify/assert"
 )
 
 var readyTimeout = 3 * time.Second
@@ -490,5 +493,68 @@ func TestAllowedIds(t *testing.T) {
 		cFail.Mach.WhenErr(ctx))
 
 	cFail.Stop(nil, nil, true)
+	s.Stop(nil, true)
+}
+
+func TestIsUnixAddr(t *testing.T) {
+	tests := []struct {
+		addr string
+		want bool
+	}{
+		{"/tmp/my.sock", true},
+		{"./my.sock", true},
+		{"../my.sock", true},
+		{"localhost:8090", false},
+		{"localhost:8090/", false},
+		{"localhost:8090/ws", false},
+		{"[::1]:8090", false},
+		{"my.sock", false},
+		{"", false},
+	}
+	for _, tt := range tests {
+		assert.Equal(t, tt.want, arpc.IsUnixAddr(tt.addr), tt.addr)
+	}
+}
+
+func TestUnixSocket(t *testing.T) {
+	if runtime.GOOS == "windows" || amhelp.IsWasm() {
+		t.Skip("unix sockets are not supported")
+	}
+	if os.Getenv(am.EnvAmTestDbgAddr) == "" {
+		t.Parallel()
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	sock := filepath.Join(t.TempDir(), "rpc.sock")
+
+	// leave a stale socket behind
+	stale, err := net.ListenUnix("unix", &net.UnixAddr{Name: sock, Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale.SetUnlinkOnClose(false)
+	_ = stale.Close()
+
+	netSrc := utils.NewNoRelsNetSrc(t, nil, "")
+	s, err := arpc.NewServer(ctx, sock, t.Name(), netSrc, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Start(nil)
+	amhelpt.WaitForAll(t, "server RpcReady", ctx, readyTimeout,
+		s.Mach.When1(ssS.RpcReady, ctx))
+
+	c, err := arpc.NewClient(ctx, sock, t.Name()+"-c", netSrc.Schema(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Start(nil)
+	amhelpt.WaitForAll(t, "client Ready", ctx, readyTimeout,
+		c.Mach.When1(ssC.Ready, ctx))
+	assert.NotNil(t, c.NetMach)
+
+	c.Stop(nil, nil, true)
 	s.Stop(nil, true)
 }

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	am "github.com/pancsta/asyncmachine-go/pkg/machine"
+	arpc "github.com/pancsta/asyncmachine-go/pkg/rpc"
 	ssrpc "github.com/pancsta/asyncmachine-go/pkg/rpc/states"
 )
 
@@ -175,6 +176,10 @@ func mergeManualAddrs(watched, manual []NamedAddr) []NamedAddr {
 // validateConnectAddr validates a host:port address with an optional WebSocket
 // path suffix, eg localhost:6452/ws.
 func validateConnectAddr(addr string) error {
+	if arpc.IsUnixAddr(addr) {
+		return nil
+	}
+
 	hostport := addr
 	if i := strings.IndexByte(addr, '/'); i >= 0 {
 		hostport = addr[:i]
