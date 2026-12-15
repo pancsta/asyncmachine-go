@@ -1,0 +1,16 @@
+version: '3'
+
+dotenv: [ '.env' ]
+
+tasks:
+  server:
+    desc: Run the aRPC server on a userspace WireGuard endpoint
+    cmd: go run ./server --wg {{.SERVER_WG | default "configs/server.conf"}} --addr {{.ADDR | default "10.77.77.1:18090"}}
+
+  client:
+    desc: Run the aRPC client over the same WireGuard network
+    cmd: go run ./client --wg {{.CLIENT_WG | default "configs/client.conf"}} --addr {{.ADDR | default "10.77.77.1:18090"}}
+
+  demo:
+    desc: Run the server and client with the sample WireGuard configs
+    deps: [ server, client ]
