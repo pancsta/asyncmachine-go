@@ -175,31 +175,44 @@ func (h *handlers) LaygenPageNotMatched(e *am.Event) {
 ## Extending States
 
 The purpose of this package is to share reusable schemas, but inheriting a full schema isn't enough. States can also be
-extended on relations-level using helpers from `states_utils.go` (generated), although sometimes it's better to override
-a state (eg Ready).
+extended on a relations-level using [am.State] methods, although sometimes it's better to simply override a state (eg `Ready`).
 
 ```go
 import (
     am "github.com/pancsta/asyncmachine-go/pkg/machine"
-    "github.com/pancsta/asyncmachine-go/pkg/states"
-    ampipe "github.com/pancsta/asyncmachine-go/pkg/states/pipes"
+    ssam "github.com/pancsta/asyncmachine-go/pkg/states"
 )
 
 // ...
 
-MyMychStruct = am.Schema{
+var MyMachStatesDef = am.Schema{
 
-    // inject Client states into Connected
-    "Connected": StateAdd(
-        states.ConnectedStruct[states.ConnectedStates.Connected],
+    // inject Client states into Connected, keeping its relations
+    ssam.ConnectedStates.Connected: ssam.ConnectedSchema[ssam.ConnectedStates.Connected].Extend(
         am.State{
             Remove: S{"RetryingConn"},
             Add:    S{"Handshaking"},
-    }),
+        }),
 }
 
-// see state_utils.go
+// replace relations, keep Auto/Multi
+var connectedRels = ssam.ConnectedSchema[ssam.ConnectedStates.Connected].SetRels(am.State{
+    Require: S{"Foo"},
+})
+
+// replace relations and properties (auto, multi)
+var connectedFull = ssam.ConnectedSchema[ssam.ConnectedStates.Connected].Set(
+  true, false, am.State{
+    Require: S{"Foo"},
+})
 ```
+
+- `Extend(overlay)` adds to the existing `Require`, `Add`, `Remove`, and `After` relations; `Auto` and `Multi` only
+  support `true`, not `false`
+- `Set(auto, multi, overlay)` replaces the passed relations and both properties
+- `SetRels(overlay)` is like `Set`, but keeps `Auto` and `Multi`
+
+[am.State]: https://pkg.go.dev/github.com/pancsta/asyncmachine-go/pkg/machine#State
 
 ## Documentation
 

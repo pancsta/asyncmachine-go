@@ -40,7 +40,8 @@ go run github.com/pancsta/asyncmachine-go/tools/cmd/am-gen@latest
 ## Usage
 
 ```bash
-am-gen generates state files and Grafana dashboards for asyncmachine-go state machines.
+am-gen generates schemas, project boilerplate, Grafana dashboards, and
+	AI agent skills for asyncmachine-go state machines.
 
 Example:
 $ am-gen schema --state State1 --state State2:multi \
@@ -61,6 +62,12 @@ $ am-gen grafana --IDs MyMach1,MyMach2 \
 Example:
 $ am-gen lint --dry-run ss_my_mach.go
 
+Example:
+$ am-gen skills -f
+
+Example:
+$ am-gen skills . -f
+
 Valid for --inherit:
 - basic
 - connected
@@ -80,8 +87,27 @@ Commands:
   schema-from-file       Generate state schema from schema.yml / mach.yml
   grafana                Generate Grafana dashboards
   lint                   Order Schema entries according to StatesDef and add missing ones
+  skills                 Generate AI agent skills
   states-file            Deprecated, use schema
 ```
+
+## AI Skills
+
+`am-gen skills [DIR]` generates the agent skill files (`am`, `am-cook`, `am-full`,
+`am-mini`, `am-readme`, `am-cli`) into `DIR`, which defaults to
+`$HOME/.agents/skills`. Use `-f` / `--force` to overwrite existing files.
+
+```bash
+# into $HOME/.agents/skills
+$ am-gen skills -f
+
+# into the current directory
+$ am-gen skills . -f
+```
+
+The docs are embedded in the binary, so it doesn't need to run from the repo.
+The `am-cli` skill needs the asyncmachine-go module to run `--help` on the CLI
+tools; outside the module it is skipped.
 
 ## Lint
 

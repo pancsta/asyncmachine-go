@@ -48,7 +48,7 @@ through a **[clock-based state machine](/pkg/machine/README.md)**. It features [
 [relations](/docs/manual.md#relations), [transparent RPC](/pkg/rpc/README.md), [TUI debugger](/tools/cmd/am-dbg/README.md),
 [telemetry](/pkg/telemetry/README.md), [REPL](/tools/cmd/arpc/README.md), [selective distribution](/pkg/rpc/README.md#selective-distribution),
  [diagrams](/tools/cmd/am-vis/README.md), and [UDP-mesh discovery](/pkg/graph/README.md) (plus support for
-[WASM](/docs/wasm.md) and [AI](/docs/ai.md)).
+[WASM](/docs/wasm.md), [AI](/docs/ai.md), [WG](/tools/cmd/am-relay/README.md#wireguard)).
 
 **Platforms**: Go, TinyGo, [GopherJS](https://github.com/pancsta/asyncmachine-go-js).
 
@@ -251,7 +251,7 @@ All examples and benchmarks can be found in [`/examples`](/examples/README.md).
 - [`/examples`](/examples/README.md) show use cases and integrations
   - with [`/examples/mach_template`](/examples/mach_template) being ready for copy-paste
   - also [Basic](/examples/basic), [CLI Daemon](/examples/cli_daemon), [aRPC](/examples/arpc),
-    [WASM Workflow](/examples/wasm_workflow/README.md), [TUI](/examples/tui)
+    [aRPC WireGuard](/examples/arpc-wireguard), [WASM Workflow](/examples/wasm_workflow/README.md), [TUI](/examples/tui)
   - and classics like [FSM](/examples/fsm), [NFA](/examples/nfa), [DAG](/examples/dag_dependency_graph)
   - migrating from [Temporal](/examples/temporal_expense)?
 - [`/tools/cmd/am-gen`](/tools/cmd/am-gen) and [`/docs/editors`](/docs/editors/README.md) will bootstrap
@@ -303,8 +303,8 @@ Experimental:
 
 **asyncmachine-go** synchronizes state for the following projects:
 
-- [DEEPSWAPP Browser](https://deepswapp.com) - Browse your browser with another browser
-- [secai](https://github.com/pancsta/secai) - AI Workflows
+- [Deepswapp Browser](https://deepswapp.com) - Browse your browser with another browser
+- [secai](https://github.com/pancsta/secai) - AI Workflows framework
   - [livepage](https://github.com/pancsta/livepage) [go-app](https://go-app.dev/) HTML projection ([code](https://github.com/pancsta/secai/tree/main/web/browser))
   - WebAssembly [go-app](https://go-app.dev/) PWA ([code](https://github.com/pancsta/secai/blob/v0.8.0/web))
 - Self-hosting of [pkg/rpc](pkg/rpc/states), [pkg/node](pkg/node/states), [pkg/pubsub](pkg/pubsub/states)
