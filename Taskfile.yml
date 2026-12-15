@@ -1,3 +1,25 @@
+# > You can use am-dbg MCP (or TUI, or --dir tmp dir, or livepage) to debug
+# > manually, ide-debugger MCP, and goland-index MCP to search, and context7
+# > MCP for unknown docs. If running in a worktree, use gopls LSP for symbol
+# > lookups (start gopls if not running, one per worktree), commit changes
+# > before AND after building, EXCEPT when working in the main checkout. Dont
+# > start am/tools on default ports, dont collide. Retain all `go.work` files.
+# > Always take the simplest approach and reduce the amount of written code.
+# > Add new code to relevant existing files, create new files only if
+# > necessary. Always check latest changes for files worked on. Ask to
+# > complete "TODO AI" comments. Never read ./.local dir, read ./plan for
+# > previous work log, never write outside opencode workdir (unless
+# > requested). Script in golang not python, use chromedp in Go instead of
+# > playwright in Nodejs. Check `Taskfile.yml` files for common commands per
+# > repo / subdirs. Dont start the build step before "go", dont build in plan
+# > mode. After compaction, save it to `/plans/compact-DATE.md`. Confirm
+# > worktree (if any) and branch at the end of plan, plans go to VCS root (not
+# > workspace root). Update relevant ./docs/*.spec.go file after changes. Gen
+# > a new spec before changes via `task spec`. Enum are almost always
+# > github.com/orsinium-labs/enum. Open a tmux session if needed for sharing.
+# > Start shell cmds using systemd-run with estimated RuntimeMaxSec, max 10gb
+# > ram (unless stress testing), max CPUQuota=1200%.
+
 version: '3'
 
 dotenv: [ '.env' ]

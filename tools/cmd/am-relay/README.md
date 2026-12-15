@@ -40,6 +40,7 @@ go run github.com/pancsta/asyncmachine-go/tools/cmd/am-relay@latest
 - NetworkGraph over UDP (`--graph`), optionally with a GQL DB graph
   (`--graph-db`) and a SQL history graph (`--graph-hist`) at `/graph/`
 - encrypted NetworkGraph datagrams (`--graph-key` + `--graph-id`)
+- userspace WireGuard tunnels for listeners and dials (`--wireguard`, repeatable fallbacks)
 
 `$ am-relay --help`
 
@@ -95,6 +96,7 @@ Options:
   --wasm                 WebSockets to local TCP listeners for WASM (uses --http-addr)
   --wasm-static-dir WASM-STATIC-DIR
                          Directory with static files to serve (optional)
+  --wireguard CONFIG     WireGuard config files (wg-quick format), first is primary and the rest are fallbacks
   --help, -h             display this help and exit
 ```
 
@@ -196,11 +198,58 @@ relay, err := amrelay.New(ctx, amrelayt.CliArgs{
             },
         }},
     },
+    Wg: &amrelayt.ArgsWireGuard{ConfigFiles: []string{"/etc/wireguard/wg0.conf"}},
 })
 if err != nil {
     panic(err)
 }
 relay.Start(nil)
+```
+
+### WireGuard
+
+`--wireguard` starts an in-process
+[userspace WireGuard](https://github.com/WireGuard/wireguard-go) endpoint from
+`wg-quick` config files - no root, TUN device, or `wg-quick` needed.
+
+```bash
+am-relay --wasm --http-addr 10.77.77.1:12736 \
+  --wireguard /etc/wireguard/wg0.conf \
+  --wireguard /etc/wireguard/wg0-fallback.conf
+```
+
+- a config with `ListenPort` (and `Address`) listens for peers, otherwise it's a
+  client connecting to its `[Peer] Endpoint`
+- repeat `--wireguard` for fallbacks: the first config is primary, the rest are
+  used when its endpoint stops making progress. Only one endpoint is connected
+  at a time (`WireguardConnected`)
+- fallback configs must be client configs and allocate the same
+  `[Interface] Address`
+- conns to IPs from the virtual network (`Address` and peers' `AllowedIPs`) are
+  dialed via the tunnel, eg `/dial/` (with `--wasm`) or the `Relay.Dial` API
+- listeners on the config's `Address` bind inside the tunnel, eg `--http-addr`,
+  `--grpc-addr`, `/listen/` tunnels (with `--wasm`), or the `Relay.Listen` API
+- NetworkGraph listens and sinks (`--graph-addr`, `--graph-peer`) switch to the
+  virtual stack for matching IPs
+- `--arpc-to-dbg` dials its aRPC server via the tunnel when the addr matches
+- the tunnel is monitored continuously (keepalive-based polling) and fails over
+  again if an established endpoint stops handshaking
+- active conns and listeners are bound to the current endpoint and don't migrate
+  on a failover - re-connect after a switch
+
+WebSocket tunnels need `--wasm`, but aRPC conns can also be wired directly via
+`Relay.Dial` (`net.Conn`) and `Relay.Listen` (`net.Listener`):
+
+```go
+// aRPC client over WireGuard
+client, _ := arpc.NewClient(ctx, "10.77.77.2:7070", "foo", schema,
+  &arpc.ClientOpts{Dial: relay.Dial})
+
+// aRPC server over WireGuard
+ln, _ := relay.Listen(ctx, "tcp", "10.77.77.1:7070")
+srv, _ := arpc.NewServer(ctx, "", "foo", mach, nil)
+srv.Listener.Store(&ln)
+srv.Start(nil)
 ```
 
 ## Graphs and APIs
