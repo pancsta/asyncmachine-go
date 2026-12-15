@@ -6,9 +6,7 @@ description: "asyncmachine - reference only (maximal detail): every /pkg package
 
 # Package READMEs
 {{range .Readmes}}
--------------
-### {{.Path}}
--------------
+{{ fileSep .Filename .Path }}
 
 {{.Content}}
 {{end}}
