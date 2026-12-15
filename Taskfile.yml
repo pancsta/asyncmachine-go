@@ -1003,8 +1003,7 @@ tasks:
 
   gen-docs-skills:
     desc: Generate AI skills in /docs/editors/skills (am, am-cook, am-full, am-readme, am-mini, am-cli)
-    dir: scripts
-    cmd: go run ./gen_skills
+    cmd: go run ./tools/cmd/am-gen skills docs/editors/skills -f
 
   gen-badges:
     cmds:
