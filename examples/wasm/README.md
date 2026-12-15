@@ -26,19 +26,6 @@ task build-tinygo-prod  # optimized build, ~3.5 MB
 task test-tinygo        # TinyGo browser client against the big Go server
 ```
 
-## Testing
-
-`wasm_test.go` is an integration test which runs the same commands as `task start` (WASM build, `go run ./server`),
-opens `RELAY_HTTP_ADDR` from [`.env`](/examples/wasm/.env) in a headless browser and asserts that mutations flow both
-ways over aRPC.
-
-```bash
-go test ./examples/wasm
-```
-
-It needs a headless Chrome / Brave (override with `AM_WASM_BROWSER`) and `RELAY_HTTP_ADDR` to be bindable. It's skipped
-with `-short`.
-
 ## Implementation
 
 [cenkalti/rpc2](https://github.com/cenkalti/rpc2) (fork of `net/rpc`), and [coder/websocket](https://github.com/coder/websocket)

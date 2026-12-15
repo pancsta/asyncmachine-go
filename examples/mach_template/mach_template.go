@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/joho/godotenv"
+	amnew "github.com/pancsta/asyncmachine-go/pkg/helpers/new"
 
 	"github.com/pancsta/asyncmachine-go/examples/mach_template/states"
 	amhelp "github.com/pancsta/asyncmachine-go/pkg/helpers"
@@ -47,7 +48,7 @@ func main() {
 	defer cancel()
 
 	// init
-	mach, err := NewTemplate(ctx, 0)
+	mach, err := NewTemplateRaw(ctx, 0)
 	if err != nil {
 		panic(err)
 	}
@@ -97,7 +98,9 @@ func main() {
 
 // ///// ///// /////
 
-func NewTemplate(ctx context.Context, num int) (*am.Machine, error) {
+// NewTemplateRaw shows manual creation of a state machine with extras.
+// See also NewTemplateFullMach.
+func NewTemplateRaw(ctx context.Context, num int) (*am.Machine, error) {
 	// init
 	// use the schema from ./states
 	// any struct can be used as handlers
@@ -162,6 +165,28 @@ func NewTemplate(ctx context.Context, num int) (*am.Machine, error) {
 	return mach, nil
 }
 
+// NewTemplateFullMach shows automatic creation of a state machine with extras.
+// See also NewTemplateRaw.
+func NewTemplateFullMach(ctx context.Context, num int) (*amnew.FullMachRet, error) {
+	// same as NewTemplate, but via amnew.FullMach
+	return amnew.FullMach(amnew.FullMachParams[
+		states.MachTemplateStatesDef, states.MachTemplateGroupsDef]{
+		Ctx:         ctx,
+		Id:          "templ",
+		Schema:      states.MachTemplateSchema,
+		States:      states.MachTemplateStates,
+		Groups:      states.MachTemplateGroups,
+		Handlers:    &TemplateHandlers{},
+		MachineOpts: &am.Opts{Tags: []string{"tag:val", "tag2"}},
+		Repl:        true,
+		ReplOpts:    &arpc.ReplOpts{AddrDir: ".", Args: ArgsRpc},
+		Tracer:      &Tracer{},
+		PoolLimit: map[string]int32{
+			ss.Baz + am.SuffixState: 10,
+		},
+	})
+}
+
 // ///// ///// /////
 
 // ///// HANDLERS
@@ -173,6 +198,11 @@ type TemplateHandlers struct {
 	*amss.DisposedHandlers
 
 	Mach *am.Machine
+}
+
+// SetMach is called by amnew.FullMach and sets the machine reference.
+func (h *TemplateHandlers) SetMach(mach *am.Machine) {
+	h.Mach = mach
 }
 
 var _ = ss.Foo
