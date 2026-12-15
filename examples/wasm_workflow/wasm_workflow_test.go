@@ -91,7 +91,7 @@ func buildOrchestrator(t *testing.T, ctx context.Context) {
 	t.Helper()
 
 	// go build ./cmd/orchestrator
-	build := exec.CommandContext(ctx, "go", "build", "./cmd/orchestrator")
+	build := exec.CommandContext(ctx, "go", "build", "-tags=integration", "./cmd/orchestrator")
 	build.Dir = exampleDir(t)
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build orchestrator: %s\n%s", err, out)

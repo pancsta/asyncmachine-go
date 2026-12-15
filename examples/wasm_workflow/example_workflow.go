@@ -5,14 +5,17 @@ import (
 	_ "embed"
 	"encoding/gob"
 	"os"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/joho/godotenv"
-	"github.com/pancsta/asyncmachine-go/examples/wasm_workflow/states"
 
+	"github.com/pancsta/asyncmachine-go/examples/wasm_workflow/states"
 	am "github.com/pancsta/asyncmachine-go/pkg/machine"
+	amtele "github.com/pancsta/asyncmachine-go/pkg/telemetry"
+	amdbg "github.com/pancsta/asyncmachine-go/pkg/telemetry/dbg"
 )
 
 var (
@@ -40,6 +43,13 @@ var (
 )
 
 func init() {
+	// disable debug in tests
+	if hasBuildTag("integration") {
+		env = strings.ReplaceAll(env, amtele.EnvOtelTrace, "#"+amtele.EnvOtelTrace)
+		env = strings.ReplaceAll(env, am.EnvAmDebug, "#"+amtele.EnvOtelTrace)
+		env = strings.ReplaceAll(env, amdbg.EnvAmDbgAddr, "#"+amtele.EnvOtelTrace)
+	}
+
 	reader := strings.NewReader(env)
 	envMap, err := godotenv.Parse(reader)
 	if err == nil {
@@ -63,6 +73,19 @@ func init() {
 	EnvExitOnCompleted = os.Getenv("EXIT_ON_COMPLETED") == "1"
 	v, _ = strconv.Atoi(os.Getenv("SUCCESS_RATE"))
 	EnvSuccessRate = v
+}
+
+func hasBuildTag(target string) bool {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return false
+	}
+	for _, s := range info.Settings {
+		if s.Key == "-tags" {
+			return slices.Contains(strings.Split(s.Value, ","), target)
+		}
+	}
+	return false
 }
 
 // ///// ///// /////
