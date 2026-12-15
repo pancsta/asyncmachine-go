@@ -411,8 +411,8 @@ All examples and benchmarks can be found in [/examples](/examples/README.md).
 
 **asyncmachine-go** synchronizes state for the following projects:
 
-- [DEEPSWAPP Browser](https://deepswapp.com) - Browse your browser with another browser
-- [secai](https://github.com/pancsta/secai) - AI Workflows
+- [Deepswapp Browser](https://deepswapp.com) - Browse your browser with another browser
+- [secai](https://github.com/pancsta/secai) - AI Workflows framework
   - [livepage](https://github.com/pancsta/livepage) [go-app](https://go-app.dev/) HTML projection ([code](https://github.com/pancsta/secai/tree/main/web/browser))
   - WebAssembly [go-app](https://go-app.dev/) PWA ([code](https://github.com/pancsta/secai/blob/v0.8.0/web))
 - Self-hosting of [pkg/rpc](/pkg/rpc/states), [pkg/node](/pkg/node/states), [pkg/pubsub](/pkg/pubsub/states)

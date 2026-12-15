@@ -38,9 +38,9 @@ go run github.com/pancsta/asyncmachine-go/tools/cmd/arpc@latest
 - **waiting**: wait on multiple states or machine time of a single state machine.
 - **CLI**: all commands can also be called via CLI, eg in a bash script, including [waiting methods](/docs/manual.md#waiting).
 - **readline shell**: not just a simple REPL, supports [inputrc keybindings](https://www.gnu.org/software/bash/manual/html_node/Readline-Init-File.html).
-- **aRPC**: connect to any [aRPC endpoint](/pkg/rpc/README.md).
-- **helpers**: easily enable a REPL for existing state machines with a oneliner.
-- **multi-client**: connect to as many state machines as you want.
+- **aRPC**: connect to any [aRPC endpoint](/pkg/rpc/README.md) over TCP / WebSocket / Unix Domain Socket.
+- **helpers**: easily add a REPL to existing state machines with a oneliner.
+- **multi-source**: connect to multiple servers simultaneously
 - **group mutations**: perform mutations on large groups of state machines.
 
 ```text
@@ -51,15 +51,27 @@ Usage:
   arpc [command]
 
 Examples:
+
+REPL:
+
 - REPL from an addr
   $ arpc localhost:6452
+- REPL from a Unix socket
+  $ arpc /tmp/my.sock
 - REPL from a file
   $ arpc -f mymach.addr
+- REPL from a dir
+  $ arpc -d mymachs
+- REPL in the browser (livepage)
+        $ arpc localhost:6452 --livepage
+
+CLI:
+
 - CLI add states with args
   $ arpc localhost:6452 -- add mach1 Foo Bar \
     --arg name1 --val val1
 - CLI add states with args to the first machine
-    $ arpc localhost:6452 -- add . Foo Bar \
+  $ arpc localhost:6452 -- add . Foo Bar \
     --arg name1 --val val1
 - CLI wait on 2 states to be active
   $ arpc localhost:6452 -- when mach1 Foo Bar

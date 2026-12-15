@@ -29,6 +29,7 @@ Check out the [dedicated example](/examples/arpc), [gRPC benchmark](/examples/be
 - queue ticks and machine ticks support
 - initial optimizations
 - WebSockets with auth
+- Unix domain sockets
 - checksums
 - [iroh overlay](https://docs.iroh.computer/what-is-iroh)
   - UDP (HTTP3 QUIC)

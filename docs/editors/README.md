@@ -16,8 +16,10 @@ templates. Dirs with `SKILL.md` files are auto-generated from documentation usin
 single file can easily be copy-pasted and guarantees the highest compatibility.
 
 ```bash
-# in repo root
-./scripts/dep-taskfile.sh
+# use am-dbg to gen into $HOME/.agents/skills
+am-gen skills -f
+
+# use repo Taskfile to gen into ./docs/editors/skills
 task gen-docs-skills
 cp ./docs/editors/skills/* $DEST
 ```

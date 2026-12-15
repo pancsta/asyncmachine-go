@@ -2,6 +2,225 @@
 
 - [CHANGELOG.md](/CHANGELOG.md)
 
+## [v0.19.9](https://github.com/pancsta/asyncmachine-go/releases/tag/v0.19.9) (2026-12-11)
+
+The highlight of this release are better nested schemas.
+
+<img width="453" height="343" alt="ss-2026-12-10-11-09-12" src="https://github.com/user-attachments/assets/0e7f85c9-5ccb-40e8-93b2-d822b0a3c626" />
+
+
+
+
+### feat: release v0.19.9 tail
+
+PR: [\#570](https://github.com/pancsta/asyncmachine-go/pull/570) (@pancsta)
+
+The remainder of `v0.19.9` is in this PR.
+
+### feat\(am-dbg\): release am-dbg v0.19.9
+
+PR: [\#569](https://github.com/pancsta/asyncmachine-go/pull/569) (@pancsta)
+
+The remainder of `am-dbg v0.19.9` is in this PR.
+
+### feat\(machine\): add automatic queue forking for long queues
+
+PR: [\#568](https://github.com/pancsta/asyncmachine-go/pull/568) (@pancsta)
+
+This prevents blocking at the initial mutation (which usually signals a bug) and has a sidekick of `QueueSkip` to drop next N queued mutations (useful for load handling).
+
+- `Machine.QueueFork = 1000 // default forks at 1k and adds Exception`
+- `Machine.QueueSkip.Store(10) // skip next 10 mutations`
+
+### feat\(am-dbg\): bind relations matrix to helpers
+
+PR: [\#567](https://github.com/pancsta/asyncmachine-go/pull/567) (@pancsta)
+
+Transition (relations) matrix is out of `pkg/helpers/x` and now used by am-dbg and the AI layer.
+
+<img width="453" height="343" alt="ss-2026-12-10-11-09-12" src="https://github.com/user-attachments/assets/18282fc8-6ca0-470e-871f-d9063ff8de3b" />
+
+### feat\(machine\): improve nesting API
+
+PR: [\#566](https://github.com/pancsta/asyncmachine-go/pull/566) (@pancsta)
+
+The schema nesting API matured to a usable shape. The same state definition can have several schema implementations. Nested schemas will also automatically show as groups (per each and aggregated).
+
+```go
+var PacmanSchema = Schema{}.Merge(
+	// inherited
+	ssbase.AgentSchema,
+	sscview.CviewSchema,
+	// nested
+	ssP.Row1.Nest(RowSchema, ssR.Names()),
+	ssP.Row2.Nest(RowSchema, ssR.Names()),
+	ssP.Row3.Nest(RowSchema, ssR.Names()),
+	ssP.Row4.Nest(RowSchema, ssR.Names()),
+	ssP.Row5.Nest(RowSchema, ssR.Names()),
+	ssP.Row6.Nest(RowSchema, ssR.Names()),
+	ssP.Row7.Nest(RowSchema, ssR.Names()),
+	ssP.LocPacman.Nest(LocationSchema, ssL.Names()),
+	ssP.LocGhost1.Nest(
+		LocationSchema.Merge(LocationDirectionSchema),
+		ssL.Names().Add(ssLD.Names())),
+	ssP.LocGhost2.Nest(
+		LocationSchema.Merge(LocationDirectionSchema),
+		ssL.Names().Add(ssLD.Names())),
+	ssP.Ghost.Nest(DirectionsSchema, ssD.Names()),
+	ssP.Possible.Nest(DirectionsSchema, ssD.Names()),
+	ssP.Pellet.Nest(DirectionsSchema, ssD.Names()),
+	ssP.Reward.Nest(DirectionsSchema, ssD.Names()),
+	// self
+	am.Schema{
+		ssP.PacmanMove: {},
+		ssP.EventMove:  {Multi: true},
+		ssP.GhostTick:  {},
+		ssP.Refresh:    {Multi: true},
+		ssP.GameOver: {
+			Remove: S{ssP.PacmanMove, ssP.GhostTick, ssP.NextMove,
+				ssP.AIPacman, ssP.PacmanAttack, ssP.GameWon, ssP.CollisionAhead,
+				ssP.Ghost2FieldsAway}.Add(ssP.Ghost.Names(),
+				ssP.Possible.Names(), ssP.Pellet.Names(), ssP.Reward.Names()),
+		},
+		ssP.GameWon: {
+			Remove: S{ssP.PacmanMove, ssP.GhostTick, ssP.NextMove,
+				ssP.AIPacman, ssP.PacmanAttack, ssP.GameOver, ssP.CollisionAhead,
+				ssP.Ghost2FieldsAway}.Add(ssP.Ghost.Names(),
+				ssP.Possible.Names(), ssP.Pellet.Names(), ssP.Reward.Names()),
+		},
+		ssP.PacmanAttack:     {},
+		ssP.Ghost2FieldsAway: {},
+		ssP.CollisionAhead:   {},
+		// disable the inherited auto state; without UIMode it retries
+		// forever and starves the game loop
+		ssP.WebSSHReady: {},
+		ssP.NextMove:    {Tags: S{ssbase.TagPrompt}},
+		ssP.AIPacman:    {},
+
+		// ready once started and the base DB is ready; no AI bootstrap
+		ssP.Ready: {
+			Auto:    true,
+			Require: S{ssP.Start, ssP.BaseDBReady},
+		},
+		// disable the inherited AI config validation
+		ssP.ConfigValidating: {},
+	})
+```
+
+Schema of a pacman game played by [asyncmachine-native ML models](https://github.com/pancsta/secai/tree/main/examples/pacman).
+
+### fix\(machine\): fix nested schemas added to groups
+
+PR: [\#565](https://github.com/pancsta/asyncmachine-go/pull/565) (@pancsta)
+
+_No PR description provided._
+
+### feat\(am-relay\): add converting history to dbg telemetry dumps
+
+PR: [\#564](https://github.com/pancsta/asyncmachine-go/pull/564) (@pancsta)
+
+`am-relay convert history-to-dbg --in db.sql --out dump.gob.br`
+
+### feat\(am-dbg\): add --jsonl log extraction based on state ctx urls
+
+PR: [\#563](https://github.com/pancsta/asyncmachine-go/pull/563) (@pancsta)
+
+`am-dbg --jsonl` creates `tmp/ctx.jsonl` which can be used as input for further log processing by slicing it according to first and last `log_cursor`.
+
+`"mach_ctx", CtxToUrl(ctx)` passed to slog will create initial markers.
+
+### feat: add noreflect tag and extract state mutations from AST
+
+PR: [\#562](https://github.com/pancsta/asyncmachine-go/pull/562) (@pancsta)
+
+TinyGo cleanups +missing docs, and a dedicated tag `noreflect` to avoid reflection without depending on tinygo-only aRPC stack. Added `am-gen schema --noreflect` and `./gen/gen.go` can now also AST-scrape handlers for mutations, which then can be used eg in diagrams.
+
+### feat\(am-vis\): add --mach-time to render-schema for active states
+
+PR: [\#561](https://github.com/pancsta/asyncmachine-go/pull/561) (@pancsta)
+
+We can now inject machine time (state activity) into a rendered schema file, making it look realistic (consensus resolved).
+
+### fix\(history\): fix SQL GC order
+
+PR: [\#560](https://github.com/pancsta/asyncmachine-go/pull/560) (@pancsta)
+
+_No PR description provided._
+
+### docs\(examples\): update cview TUI examples
+
+PR: [\#559](https://github.com/pancsta/asyncmachine-go/pull/559) (@pancsta)
+
+cview is now asyncmachine-native (event loop, schema), which eliminates (dead)locking.
+
+### feat\(am-dbg\): make traces view navigable
+
+PR: [\#558](https://github.com/pancsta/asyncmachine-go/pull/558) (@pancsta)
+
+We can now select state names and scroll the timeline. Performance also improved thanks to precise serverside-VDOM patches from [livepage](https://github.com/pancsta/livepage).
+
+### feat\(am-relay\): merge all subcommands for multiservice instances
+
+PR: [\#557](https://github.com/pancsta/asyncmachine-go/pull/557) (@pancsta)
+
+All the services can be started together from the CLI now, eg `am-relay --dbg --graph --rest` will start a telemetry relay server, netgraph node, and HTTP REST API.
+
+```bash
+Options:                                                                                              
+  --debug                Enable debugging for asyncmachine                                            
+  --dir DIR              Base directory for dbg dumps, REPL addr files, and history shards [default: am-relay]                                                                                              
+  --http-addr HTTP-ADDR                                                                               
+                         Relay HTTP listen address for --rest, --wasm and --graph [default: localhost:12736]                                                                                                
+  --name NAME, -n NAME   Name of this relay                                                           
+  --rest                 Expose state machines at /rest/ on --http-addr                               
+  --version, -v          Print version and exit                                                       
+  --acl-api-key ACL-API-KEY                                                                           
+                         List of allowed API keys (repeatable) [env: AM_RELAY_ACL_API_KEY]           
+  --acl-mach-id ACL-MACH-ID                                                                                                                                                                                 
+                         List of allowed machine IDs (repeatable) [env: AM_RELAY_ACL_MACH_ID]         
+  --acl-ws-origin ACL-WS-ORIGIN                                                                       
+                         List of allowed WebSocket origins (repeatable) [env: AM_RELAY_ACL_WS_ORIGIN]    
+  --arpc-to-dbg          aRPC to am-dbg telemetry proxy (remote schema sync)                                                                
+  --arpc-to-dbg-dbg-addr ARPC-TO-DBG-DBG-ADDR                                                         
+                         Address of the am-dbg server                                                                                       
+  --arpc-to-dbg-rpc-addr ARPC-TO-DBG-RPC-ADDR                                                         
+                         Address of the aRPC server to connect to                                                                           
+  --dbg                  Rotate dbg protocol with fragmented dump files                                                                     
+  --dbg-fwd-addr DBG-FWD-ADDR                                                                         
+                         Address of an RPC server to forward data to (repeatable)                     
+  --dbg-fwd-replay-max DBG-FWD-REPLAY-MAX                                                             
+                         Max number of recent tx msgs kept for replay to (re)connected fwd targets [default: 100]                                                                                           
+  --dbg-interval-duration DBG-INTERVAL-DURATION                                                                                             
+                         Amount of human time to create a dump file [default: 24h]                                                          
+  --dbg-interval-tx DBG-INTERVAL-TX                                   
+                         Amount of transitions to create a dump file [default: 10000]                 
+  --dbg-listen-addr DBG-LISTEN-ADDR                                                                   
+                         Listen address for the rotated dbg RPC server [default: localhost:12732]     
+  --dbg-output DBG-OUTPUT                                                                                                                   
+                         Output file base name [default: am-dbg-dump]                                                                       
+  --dbg-output-clients   Write a plain text client list into clients.txt inside --dir                 
+  --dbg-output-mach      Export serialized machines as YAML into dir/machs/id.yml [default: true]
+  --graph                Run a NetworkGraph over UDP                                                  
+  --graph-addr GRAPH-ADDR                                             
+                         Listen address for the NetworkGraph (UDP) [default: localhost:12735]                                               
+  --graph-db             Expose the GQL DB graph over the relay HTTP API at /graph/ (implies --graph)                                       
+  --graph-hist           Expose the SQL history graph over the relay HTTP API at /graph/ (implies --graph)                                                                                                  
+  --graph-hist-shards GRAPH-HIST-SHARDS                                                               
+                         Number of history SQLite shards [default: 1]                                 
+  --graph-id GRAPH-ID    NetworkGraph cipher send ID (0-255, unique per peer) [default: 0]   
+  --graph-key GRAPH-KEY                                                                                                                     
+                         Pre-shared key for NetworkGraph UDP encryption (hex, 32 bytes)                           
+  --graph-peer GRAPH-PEER                                                                             
+                         NetworkGraph peer addresses to emit to (repeatable)                          
+  --grpc                 Expose state machines over the gRPC API                                      
+  --grpc-addr GRPC-ADDR                                                                               
+                         Listen address for the gRPC API [default: localhost:12737]                   
+  --wasm                 WebSockets to local TCP listeners for WASM (uses --http-addr)                
+  --wasm-static-dir WASM-STATIC-DIR                                                                   
+                         Directory with static files to serve (optional)                                         
+  --help, -h             display this help and exit 
+```
+
 ---
 
 ## [v0.19.8](https://github.com/pancsta/asyncmachine-go/releases/tag/v0.19.8) (2026-11-26)
