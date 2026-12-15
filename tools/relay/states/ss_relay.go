@@ -27,6 +27,9 @@ type RelayStatesDef struct {
 	WsDialConn         string
 	WsDialDisconn      string
 
+	// TODO nest schema, bind wg handlers
+	Wireguard *ssam.ConnectedStatesDef
+
 	// inherit from BasicStatesDef
 	*ssam.BasicStatesDef
 	// inherit from DisposedStatesDef
@@ -45,6 +48,9 @@ var RelaySchema = ssam.BasicSchema.Merge(
 	ssam.DisposedSchema,
 	// inherit from ServerSchema
 	ssdbg.ServerSchema,
+	// nest WireGuard states under the "Wireguard" prefix (Exception is global)
+	ss.Wireguard.Nest(ssam.ConnectedSchema,
+		ssam.ConnectedStates.Names().Remove1(am.StateException)),
 	am.Schema{
 		ss.HttpStarting: {
 			Require: S{ss.Start},
