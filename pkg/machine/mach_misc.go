@@ -1314,6 +1314,9 @@ func (e *Event) String() string {
 // embedded into handler structs in most of the cases. Because ExceptionState
 // will be called after [Machine.HandlerDeadline], it should handle locks
 // on its own (to not race with itself).
+//
+// The default ExceptionHandler doesn't have to be initialized
+// (_ nil-compatible).
 type ExceptionHandler struct{}
 
 type recoveryData struct {

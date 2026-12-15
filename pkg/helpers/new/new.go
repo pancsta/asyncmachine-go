@@ -44,6 +44,8 @@ type FullMachParams[GStates am.States, GGroups any] struct {
 	HistoryOpts amhist.BaseConfig
 	// Tracer is an optional tracer bound to the machine via [am.Opts.Tracers].
 	Tracer am.Tracer
+	// PoolLimit sets per-handler PoolFork limits, keyed by handler name.
+	PoolLimit map[string]int32
 }
 
 type FullMachRet struct {
@@ -55,7 +57,6 @@ type FullMachRet struct {
 func FullMach[GStates am.States, GGroups any](
 	p FullMachParams[GStates, GGroups],
 ) (*FullMachRet, error) {
-
 	// required states
 	if !p.Schema.Implements(ssam.DisposedSchema) {
 		return nil, nofmt.Errorf("schema does not implement disposed states")
@@ -74,8 +75,8 @@ func FullMach[GStates am.States, GGroups any](
 
 	machOpts := p.MachineOpts
 	if machOpts == nil {
-			machOpts = &am.Opts{}
-		}
+		machOpts = &am.Opts{}
+	}
 	if p.Tracer != nil {
 		machOpts.Tracers = append(machOpts.Tracers, p.Tracer)
 	}
@@ -84,6 +85,12 @@ func FullMach[GStates am.States, GGroups any](
 		p.Handlers, p.Parent, machOpts)
 	if err != nil {
 		return nil, err
+	}
+	if h, ok := p.Handlers.(am.ApiSetMach); ok {
+		h.SetMach(mach)
+	}
+	for handler, limit := range p.PoolLimit {
+		mach.PoolSetLimit(handler, limit)
 	}
 	ret := &FullMachRet{
 		Mach: mach,
