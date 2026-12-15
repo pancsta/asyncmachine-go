@@ -631,6 +631,12 @@ type Api interface {
 	// QueueDump() []string
 }
 
+// ApiSetMach is an optional handlers interface. Constructors like
+// amnew.FullMach call SetMach with the created machine.
+type ApiSetMach interface {
+	SetMach(mach *Machine)
+}
+
 type breakpoint struct {
 	Added   S
 	Removed S

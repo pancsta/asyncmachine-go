@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/joho/godotenv"
+	amnew "github.com/pancsta/asyncmachine-go/pkg/helpers/new"
 
 	"github.com/pancsta/asyncmachine-go/examples/mach_template/states"
 	amhelp "github.com/pancsta/asyncmachine-go/pkg/helpers"
@@ -110,7 +111,7 @@ func NewTemplate(ctx context.Context, num int) (*am.Machine, error) {
 	if err != nil {
 		return nil, err
 	}
-	handlers.Mach = mach
+	handlers.SetMach(mach)
 	// max 10 concurrent forks in BazState
 	mach.PoolSetLimit(ss.Baz+am.SuffixState, 10)
 
@@ -162,6 +163,26 @@ func NewTemplate(ctx context.Context, num int) (*am.Machine, error) {
 	return mach, nil
 }
 
+func NewTemplateFullMach(ctx context.Context, num int) (*amnew.FullMachRet, error) {
+	// same as NewTemplate, but via amnew.FullMach
+	return amnew.FullMach(amnew.FullMachParams[
+		states.MachTemplateStatesDef, states.MachTemplateGroupsDef]{
+		Ctx:         ctx,
+		Id:          "templ",
+		Schema:      states.MachTemplateSchema,
+		States:      states.MachTemplateStates,
+		Groups:      states.MachTemplateGroups,
+		Handlers:    &TemplateHandlers{},
+		MachineOpts: &am.Opts{Tags: []string{"tag:val", "tag2"}},
+		Repl:        true,
+		ReplOpts:    &arpc.ReplOpts{AddrDir: ".", Args: ArgsRpc},
+		Tracer:      &Tracer{},
+		PoolLimit: map[string]int32{
+			ss.Baz + am.SuffixState: 10,
+		},
+	})
+}
+
 // ///// ///// /////
 
 // ///// HANDLERS
@@ -173,6 +194,11 @@ type TemplateHandlers struct {
 	*amss.DisposedHandlers
 
 	Mach *am.Machine
+}
+
+// SetMach is called by amnew.FullMach and sets the machine reference.
+func (h *TemplateHandlers) SetMach(mach *am.Machine) {
+	h.Mach = mach
 }
 
 var _ = ss.Foo
