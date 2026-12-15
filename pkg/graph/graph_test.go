@@ -922,3 +922,63 @@ func (c *replayPacketConn) LocalAddr() net.Addr {
 func (c *replayPacketConn) SetDeadline(t time.Time) error      { return nil }
 func (c *replayPacketConn) SetReadDeadline(t time.Time) error  { return nil }
 func (c *replayPacketConn) SetWriteDeadline(t time.Time) error { return nil }
+
+// TestAddMachineRelationsReplace asserts that re-adding a machine replaces its
+// relation edges, while keeping the machine's own state edges.
+func TestAddMachineRelationsReplace(t *testing.T) {
+	ctx := t.Context()
+
+	server := am.New(ctx, ssdbg.ServerSchema, &am.Opts{Id: "srv-rel"})
+	t.Cleanup(server.Dispose)
+	g, err := New(server)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	mach := func(schema am.Schema, hash string) *Machine {
+		return &Machine{
+			Serialized: &am.Serialized{
+				ID:         "mach-rel",
+				StateNames: am.S{"A", "B", "C", "D"},
+				Time:       make(am.Time, 4),
+				QueueTick:  1,
+			},
+			SchemaHash: hash,
+			Schema:     schema,
+		}
+	}
+
+	first := mach(am.Schema{
+		"A": {Require: am.S{"B"}, Add: am.S{"C"}},
+		"B": {}, "C": {}, "D": {},
+	}, "hash-1")
+	if err := g.AddMachine(first); err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{"B", "C"} {
+		if _, err := g.Edge("mach-rel:A", "mach-rel:"+target); err != nil {
+			t.Fatalf("missing edge to %s: %v", target, err)
+		}
+	}
+
+	second := mach(am.Schema{
+		"A": {Require: am.S{"D"}},
+		"B": {}, "C": {}, "D": {},
+	}, "hash-2")
+	if err := g.AddMachine(second); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, target := range []string{"B", "C"} {
+		_, err := g.Edge("mach-rel:A", "mach-rel:"+target)
+		if !errors.Is(err, ErrEdgeNotFound) {
+			t.Fatalf("stale edge to %s: %v", target, err)
+		}
+	}
+	if _, err := g.Edge("mach-rel:A", "mach-rel:D"); err != nil {
+		t.Fatalf("missing new edge: %v", err)
+	}
+	if _, err := g.Edge("mach-rel", "mach-rel:A"); err != nil {
+		t.Fatalf("missing MachHas edge: %v", err)
+	}
+}
