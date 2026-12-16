@@ -200,6 +200,7 @@ Flags:
     ```
 
 2. Run `arpc -d tmp`
+
 3. The REPL should start and connect to all addresses from the `./tmp` dir
 
 ## Demo
