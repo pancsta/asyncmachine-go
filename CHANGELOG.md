@@ -5,6 +5,14 @@
 - [Repo Traffic](https://github.com/pancsta/asyncmachine-go/pulse)
 - [Release Feed](https://github.com/pancsta/asyncmachine-go/releases.atom)
 
+## [v0.19.10](https://github.com/pancsta/asyncmachine-go/releases/tag/v0.19.10) (2026-12-16)
+
+- feat: release v0.19.10 tail [\#578](https://github.com/pancsta/asyncmachine-go/pull/578) (@pancsta)
+- feat\(rpc\): add support for unix domain sockets [\#577](https://github.com/pancsta/asyncmachine-go/pull/577) (@pancsta)
+- feat\(am-relay\): add WireGuard support for aRPC, WASM tunnels, and NetGraphs [\#576](https://github.com/pancsta/asyncmachine-go/pull/576) (@pancsta)
+- feat\(am-gen\): move AI skill gen to am-gen [\#575](https://github.com/pancsta/asyncmachine-go/pull/575) (@pancsta)
+- feat\(am-vis\): add simple API for mach to SVG [\#574](https://github.com/pancsta/asyncmachine-go/pull/574) (@pancsta)
+
 ## [v0.19.9](https://github.com/pancsta/asyncmachine-go/releases/tag/v0.19.9) (2026-12-11)
 
 - feat: release v0.19.9 tail [\#570](https://github.com/pancsta/asyncmachine-go/pull/570) (@pancsta)
