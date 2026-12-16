@@ -2,6 +2,68 @@
 
 - [CHANGELOG.md](/CHANGELOG.md)
 
+---
+
+## [v0.19.10](https://github.com/pancsta/asyncmachine-go/releases/tag/v0.19.10) (2026-12-16)
+
+The highlight of this release is WireGuard support.
+
+
+
+### feat: release v0.19.10 tail
+
+PR: [\#578](https://github.com/pancsta/asyncmachine-go/pull/578) (@pancsta)
+
+- feat(machine): add ApiSetMach
+
+The remainder of `v0.19.10` is in this PR.
+
+### feat\(rpc\): add support for unix domain sockets
+
+PR: [\#577](https://github.com/pancsta/asyncmachine-go/pull/577) (@pancsta)
+
+`/tmp/my.sock` is recognized as path and supported in *.addr files.
+
+### feat\(am-relay\): add WireGuard support for aRPC, WASM tunnels, and NetGraphs
+
+PR: [\#576](https://github.com/pancsta/asyncmachine-go/pull/576) (@pancsta)
+
+`am-relay` can now be a regular wireguard peer running of a standard config. WASM tunnels are auto-matched, while aRPC and NetGraph have to manually call Dial/Listen.
+
+This adds another layer of security and can be mixed with existing wg-mesh networks, use `--wireguard CONFIG` several times for fallback endpoint rotation.
+
+### feat\(am-gen\): move AI skill gen to am-gen
+
+PR: [\#575](https://github.com/pancsta/asyncmachine-go/pull/575) (@pancsta)
+
+`am-gen skills -f` will update the local skills without a repo checkout.
+
+### feat\(am-vis\): add simple API for mach to SVG
+
+PR: [\#574](https://github.com/pancsta/asyncmachine-go/pull/574) (@pancsta)
+
+- docs(examples): add mach_diagram example
+
+Useful for quick status pages without getting telemetry involved. Covers a single mach only.
+
+```go
+vis, err := amvis.New(ctx, "my-app")
+if err != nil {
+	panic(err)
+}
+err = vis.MachToSvg(ctx, myMach, myStates.Groups.Diagram,
+	"mach_diagram.svg", time.Second, amvis.D2LayoutTala,
+)
+if err != nil {
+	panic(err)
+}
+
+// stop rendering
+vis.Mach.Remove1(ssvis.VisualizerStates.RenderingMach, nil)
+```
+
+---
+
 ## [v0.19.9](https://github.com/pancsta/asyncmachine-go/releases/tag/v0.19.9) (2026-12-11)
 
 The highlight of this release are better nested schemas.
