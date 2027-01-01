@@ -94,6 +94,32 @@ func TestBboltTrack(t *testing.T) {
 	testhist.AssertGc(t, mem, rounds)
 }
 
+func TestBboltStateChain(t *testing.T) {
+	os.Remove("amhist-chain.db")
+	ctx := context.Background()
+	onErr := func(err error) {
+		t.Error(err)
+	}
+	cfg := Config{
+		BaseConfig: amhist.BaseConfig{
+			TrackedStates: ss.Names(),
+		},
+	}
+
+	mach := am.New(ctx, ssam.BasicSchema, &am.Opts{Id: "MyMach-StatChain"})
+	db, err := NewDb("amhist-chain")
+	require.NoError(t, err)
+	defer db.Close()
+
+	mem, err := NewMemory(ctx, db, mach, cfg, onErr)
+	require.NoError(t, err)
+	defer func() {
+		require.NoError(t, mem.Dispose())
+	}()
+
+	testhist.AssertStateChain(t, mem)
+}
+
 func TestBboltTrackMany(t *testing.T) {
 	os.Remove("amhist.db")
 	debug := false

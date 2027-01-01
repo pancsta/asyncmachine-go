@@ -93,6 +93,30 @@ func TestGormTrack(t *testing.T) {
 	testhist.AssertLatestStates(t, mem)
 }
 
+func TestGormStateChain(t *testing.T) {
+	os.Remove(t.Name() + ".sqlite")
+	ctx := context.Background()
+	onErr := func(err error) {
+		t.Error(err)
+	}
+	cfg := Config{
+		BaseConfig: amhist.BaseConfig{
+			TrackedStates: ss.Names(),
+		},
+	}
+
+	mach := am.New(ctx, amss.BasicSchema, &am.Opts{Id: "MyMach-StatChain"})
+	db, _, err := NewDb(t.Name(), false)
+	require.NoError(t, err)
+	mem, err := NewMemory(ctx, db, mach, cfg, onErr)
+	require.NoError(t, err)
+	defer func() {
+		require.NoError(t, mem.Dispose())
+	}()
+
+	testhist.AssertStateChain(t, mem)
+}
+
 func TestGormTrackMany(t *testing.T) {
 	os.Remove(t.Name() + ".sqlite")
 	// debug := true

@@ -170,6 +170,24 @@ type Config = BaseConfig
 // Backend enumerates all available asyncmachine history backends.
 type Backend enum.Member[string]
 
+// OptsStateChain configures state chain queries.
+type OptsStateChain struct {
+	// StepTimeouts is an optional whitespace-separated list of per-step
+	// timeouts, positional with chain. Each step is "nil", "N * nil" (N nil
+	// steps), or a parenthesized CQL2 expression evaluated against the tick
+	// difference clock between matched steps i-1 and i, eg
+	// "nil (Heartbeat <= 40) nil". The first step must be nil.
+	// TODO substitute of am.QueryDiffFn for timeouts
+	//  add compare via DIFF with previous matched tx
+	StepTimeouts string
+	// TailIsActiveNow requires the chain tail to be active right now.
+	TailIsActiveNow bool
+	// MTimeSumMax limits matched records to MTimeSum <= max. 0 = skip.
+	MTimeSumMax uint64
+	// MTimeSumMin limits matched records to MTimeSum >= min. 0 = skip.
+	MTimeSumMin uint64
+}
+
 var (
 	BackendMemory = Backend{"memory"}
 	BackendSqlite = Backend{"sqlite"}
@@ -473,6 +491,11 @@ type MemoryApi interface {
 	// LatestDeactivated returns the most recently deactivated state of the
 	// passed ones, or an empty string if none of them was.
 	LatestDeactivated(ctx context.Context, states ...string) string
+	// WasStateChain returns true if the states in chain were activated in
+	// order in the history.
+	WasStateChain(
+		ctx context.Context, chain am.S, opts *OptsStateChain,
+	) bool
 
 	// DB queries
 

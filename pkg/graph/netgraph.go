@@ -509,6 +509,80 @@ func (n *NetworkGraph) Close() error {
 	return err
 }
 
+// StartDbHttpServer starts a [Server] on addr exposing [NetworkGraph.Db] and
+// the optional [HistoryGraph]. It returns the actual listen address.
+// [NetworkGraph.Close] shuts it down.
+func (n *NetworkGraph) StartDbHttpServer(
+	addr string, opts ...DbServerOpts,
+) (string, error) {
+	n.dbSrvMx.Lock()
+	defer n.dbSrvMx.Unlock()
+
+	if n.dbSrv != nil {
+		return "", errors.New("graph: DB server already started")
+	}
+
+	s, err := n.newDbServer(opts...)
+	if err != nil {
+		return "", err
+	}
+
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return "", err
+	}
+
+	s.Addr = ln.Addr().String()
+	s.srv = &http.Server{Handler: s.Handler()}
+
+	go func() {
+		if err := s.srv.Serve(ln); err != nil &&
+			!errors.Is(err, http.ErrServerClosed) {
+			n.Logger.Error("DbServer", "err", err)
+		}
+	}()
+
+	n.dbSrv = s
+
+	return s.Addr, nil
+}
+
+// NewHandler returns an auth-wrapped [http.Handler] exposing [NetworkGraph.Db]
+// and the optional [HistoryGraph], for mounting on an existing HTTP server
+// (eg with [http.StripPrefix]). Call [NetworkGraph.CloseHandler] or
+// [NetworkGraph.Close] to stop the active WebSocket connections.
+func (n *NetworkGraph) NewHandler(opts ...DbServerOpts) (http.Handler, error) {
+	n.dbSrvMx.Lock()
+	defer n.dbSrvMx.Unlock()
+
+	if n.dbHandler != nil {
+		return nil, errors.New("graph: DB handler already created")
+	}
+
+	s, err := n.newDbServer(opts...)
+	if err != nil {
+		return nil, err
+	}
+	n.dbHandler = s
+
+	return s.Handler(), nil
+}
+
+// CloseHandler stops the mounted DB handler and its WebSocket connections.
+// The NetworkGraph itself stays open.
+func (n *NetworkGraph) CloseHandler() error {
+	n.dbSrvMx.Lock()
+	s := n.dbHandler
+	n.dbHandler = nil
+	n.dbSrvMx.Unlock()
+
+	if s == nil {
+		return nil
+	}
+
+	return s.Close()
+}
+
 // PRIVATE
 
 // sinkLoop maintains one sink connection, re-dialing on write errors and
@@ -1140,6 +1214,24 @@ func (n *NetworkGraph) serializedLocal(machId string) *am.Serialized {
 	return nil
 }
 
+// newDbServer creates an unstarted DB server. The caller must hold dbSrvMx or
+// own n exclusively.
+func (n *NetworkGraph) newDbServer(opts ...DbServerOpts) (*Server, error) {
+	if n.Db == nil && n.Graph.Hist() == nil {
+		return nil, errors.New("graph: Db and history are nil")
+	}
+
+	s := &Server{
+		graph: n,
+		ws:    make(map[*websocket.Conn]struct{}),
+	}
+	for _, opt := range opts {
+		s.apiKeys = slices.Clone(opt.ApiKeys)
+	}
+
+	return s, nil
+}
+
 // ///// ///// /////
 
 // ///// SERVER
@@ -1160,8 +1252,9 @@ type DbServerOpts struct {
 //
 //	POST /query          raw GQL body, JSON reply (msgpack via Accept)
 //	GET  /machine?id=X   one machine as [am.Serialized], lowercase JSON
-//	GET  /history?id=X   history API of one machine as [HistResp], with
-//	                     &action=<HistAction>&state=&states=&start=&end=&limit=
+//	POST /history        history API of one machine as [HistResp], with
+//	                     action=&state=&states=&start=&end=&limit= and
+//	                     chain=&tail=&timeouts= (form body or query params)
 //	GET  /ws             WebSocket, one frame per request:
 //	                     GQL / {"machine": "X"} / {"history": "X", ...}
 //	                     -> JSON or msgpack reply, matching the frame type
@@ -1178,104 +1271,12 @@ type Server struct {
 	ws map[*websocket.Conn]struct{}
 }
 
-// StartDbHttpServer starts a [Server] on addr exposing [NetworkGraph.Db] and
-// the optional [HistoryGraph]. It returns the actual listen address.
-// [NetworkGraph.Close] shuts it down.
-func (n *NetworkGraph) StartDbHttpServer(
-	addr string, opts ...DbServerOpts,
-) (string, error) {
-	n.dbSrvMx.Lock()
-	defer n.dbSrvMx.Unlock()
-
-	if n.dbSrv != nil {
-		return "", errors.New("graph: DB server already started")
-	}
-
-	s, err := n.newDbServer(opts...)
-	if err != nil {
-		return "", err
-	}
-
-	ln, err := net.Listen("tcp", addr)
-	if err != nil {
-		return "", err
-	}
-
-	s.Addr = ln.Addr().String()
-	s.srv = &http.Server{Handler: s.Handler()}
-
-	go func() {
-		if err := s.srv.Serve(ln); err != nil &&
-			!errors.Is(err, http.ErrServerClosed) {
-			n.Logger.Error("DbServer", "err", err)
-		}
-	}()
-
-	n.dbSrv = s
-
-	return s.Addr, nil
-}
-
-// NewHandler returns an auth-wrapped [http.Handler] exposing [NetworkGraph.Db]
-// and the optional [HistoryGraph], for mounting on an existing HTTP server
-// (eg with [http.StripPrefix]). Call [NetworkGraph.CloseHandler] or
-// [NetworkGraph.Close] to stop the active WebSocket connections.
-func (n *NetworkGraph) NewHandler(opts ...DbServerOpts) (http.Handler, error) {
-	n.dbSrvMx.Lock()
-	defer n.dbSrvMx.Unlock()
-
-	if n.dbHandler != nil {
-		return nil, errors.New("graph: DB handler already created")
-	}
-
-	s, err := n.newDbServer(opts...)
-	if err != nil {
-		return nil, err
-	}
-	n.dbHandler = s
-
-	return s.Handler(), nil
-}
-
-// CloseHandler stops the mounted DB handler and its WebSocket connections.
-// The NetworkGraph itself stays open.
-func (n *NetworkGraph) CloseHandler() error {
-	n.dbSrvMx.Lock()
-	s := n.dbHandler
-	n.dbHandler = nil
-	n.dbSrvMx.Unlock()
-
-	if s == nil {
-		return nil
-	}
-
-	return s.Close()
-}
-
-// newDbServer creates an unstarted DB server. The caller must hold dbSrvMx or
-// own n exclusively.
-func (n *NetworkGraph) newDbServer(opts ...DbServerOpts) (*Server, error) {
-	if n.Db == nil && n.Graph.Hist() == nil {
-		return nil, errors.New("graph: Db and history are nil")
-	}
-
-	s := &Server{
-		graph: n,
-		ws:    make(map[*websocket.Conn]struct{}),
-	}
-	for _, opt := range opts {
-		s.apiKeys = slices.Clone(opt.ApiKeys)
-	}
-
-	return s, nil
-}
-
 // Handler returns the auth-wrapped HTTP handler of this server.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+gtypes.EndpointQuery.Value, s.handleQuery)
 	mux.HandleFunc("GET "+gtypes.EndpointMachine.Value, s.handleMachine)
-	mux.HandleFunc("GET "+gtypes.EndpointHistory.Value, s.handleHistory)
+	mux.HandleFunc("POST "+gtypes.EndpointHistory.Value, s.handleHistory)
 	mux.HandleFunc("GET "+gtypes.EndpointWS.Value, s.handleWS)
 
 	return s.authMiddleware(mux)
@@ -1397,8 +1398,9 @@ func (s *Server) handleMachine(w http.ResponseWriter, r *http.Request) {
 	s.write(w, r, http.StatusOK, ser)
 }
 
-// handleHistory serves GET /history?id=X as the history API of a machine. See
-// [amtypes.HistoryAction] for the available actions and their params.
+// handleHistory serves POST /history as the history API of a machine. Params
+// may be sent as an application/x-www-form-urlencoded body or query values.
+// See [amtypes.HistoryAction] for the available actions and their params.
 func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
 	hg := s.graph.Graph.Hist()
 	if hg == nil {
@@ -1406,7 +1408,11 @@ func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	q := r.URL.Query()
+	if err := r.ParseForm(); err != nil {
+		s.writeErr(w, r, http.StatusBadRequest, err)
+		return
+	}
+	q := r.Form
 	id := q.Get("id")
 	if id == "" {
 		s.writeErr(w, r, http.StatusBadRequest, errors.New("missing id"))
@@ -1433,71 +1439,6 @@ func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.write(w, r, http.StatusOK, res)
-}
-
-// parseHistReq parses a history action and its params from request values.
-func parseHistReq(values url.Values) (gtypes.HistoryAction, HistParams, error) {
-	var p HistParams
-	action := gtypes.HistFindLatest
-
-	if a := values.Get("action"); a != "" {
-		parsed := gtypes.HistActions.Parse(a)
-		if parsed == nil {
-			return action, p, fmt.Errorf("%w: %s", ErrHistoryAction, a)
-		}
-		action = *parsed
-	}
-
-	p.State = values.Get("state")
-	p.States = splitCsv(values.Get("states"))
-	p.Query.Active = splitCsv(values.Get("active"))
-	p.Query.Activated = splitCsv(values.Get("activated"))
-	p.Query.Inactive = splitCsv(values.Get("inactive"))
-	p.Query.Deactivated = splitCsv(values.Get("deactivated"))
-
-	for key, dst := range map[string]*time.Time{
-		"start": &p.Start,
-		"end":   &p.End,
-	} {
-		raw := values.Get(key)
-		if raw == "" {
-			continue
-		}
-		t, err := time.Parse(time.RFC3339, raw)
-		if err != nil {
-			return action, p, fmt.Errorf(
-				"%w: %s: %w", ErrHistoryParams, key, err)
-		}
-		*dst = t
-	}
-	p.Query.Start.HTime = p.Start
-	p.Query.End.HTime = p.End
-
-	if l := values.Get("limit"); l != "" {
-		n, err := strconv.Atoi(l)
-		if err != nil || n <= 0 {
-			return action, p, fmt.Errorf("%w: limit", ErrHistoryParams)
-		}
-		p.Limit = n
-	}
-
-	return action, p, nil
-}
-
-// splitCsv splits a comma-separated list into a state list.
-func splitCsv(s string) am.S {
-	if s == "" {
-		return nil
-	}
-
-	var ret am.S
-	for _, name := range strings.Split(s, ",") {
-		if name = strings.TrimSpace(name); name != "" {
-			ret = append(ret, name)
-		}
-	}
-
-	return ret
 }
 
 // handleWS serves GET /ws, one frame per request:
@@ -1597,67 +1538,6 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	s.wsMx.Lock()
 	delete(s.ws, conn)
 	s.wsMx.Unlock()
-}
-
-// ///// ///// /////
-
-// ///// UTILS
-
-// ///// ///// /////
-
-func tracerDataFromSerialized(ser *am.Serialized) *rpc.TracerData {
-	trackedIdxs := make([]int, len(ser.StateNames))
-	for i := range trackedIdxs {
-		trackedIdxs[i] = i
-	}
-	sum := ser.Time.Sum(nil)
-
-	return &rpc.TracerData{
-		MTime:           append(am.Time(nil), ser.Time...),
-		MTrackedTimeSum: sum,
-		QueueTick:       ser.QueueTick,
-		MachTick:        ser.MachineTick,
-		Checksum:        rpc.Checksum(sum, ser.QueueTick, ser.MachineTick),
-		Tracked:         ser.StateNames,
-		TrackedIdxs:     trackedIdxs,
-	}
-}
-
-// wsFrameRequest parses a WS frame into a GQL query, a serialized machine
-// request, or a history request, matching the frame encoding.
-func wsFrameRequest(
-	typ websocket.MessageType, data []byte,
-) (gqlQuery string, machID string, hist url.Values) {
-	unmarshal := json.Unmarshal
-	if typ == websocket.MessageBinary {
-		unmarshal = msgpack.Unmarshal
-	}
-
-	// a JSON/msgpack envelope, eg {"machine": "id"}
-	var env map[string]string
-	if err := unmarshal(data, &env); err == nil {
-		if id := env["machine"]; id != "" {
-			return "", id, nil
-		}
-		if id := env["history"]; id != "" {
-			hist = make(url.Values, len(env))
-			for key, val := range env {
-				hist.Set(key, val)
-			}
-			return "", "", hist
-		}
-	}
-
-	q := string(data)
-	if typ == websocket.MessageBinary {
-		// a msgpack-encoded GQL string
-		var str string
-		if err := msgpack.Unmarshal(data, &str); err == nil {
-			q = str
-		}
-	}
-
-	return strings.TrimSpace(q), "", nil
 }
 
 // machineSerialized rebuilds an [am.Serialized] from the mirrored DB, with
@@ -1760,6 +1640,142 @@ func (s *Server) writeErr(
 	w http.ResponseWriter, r *http.Request, code int, err error,
 ) {
 	s.write(w, r, code, map[string]string{"error": err.Error()})
+}
+
+// ///// ///// /////
+
+// ///// UTILS
+
+// ///// ///// /////
+
+// parseHistReq parses a history action and its params from request values.
+func parseHistReq(values url.Values) (gtypes.HistoryAction, HistParams, error) {
+	var p HistParams
+	action := gtypes.HistFindLatest
+
+	if a := values.Get("action"); a != "" {
+		parsed := gtypes.HistActions.Parse(a)
+		if parsed == nil {
+			return action, p, fmt.Errorf("%w: %s", ErrHistoryAction, a)
+		}
+		action = *parsed
+	}
+
+	p.State = values.Get("state")
+	p.States = splitCsv(values.Get("states"))
+	p.Chain = splitCsv(values.Get("chain"))
+	p.StepTimeouts = values.Get("timeouts")
+	p.Query.Active = splitCsv(values.Get("active"))
+	p.Query.Activated = splitCsv(values.Get("activated"))
+	p.Query.Inactive = splitCsv(values.Get("inactive"))
+	p.Query.Deactivated = splitCsv(values.Get("deactivated"))
+
+	if tail := values.Get("tail"); tail != "" {
+		v, err := strconv.ParseBool(tail)
+		if err != nil {
+			return action, p, fmt.Errorf("%w: tail", ErrHistoryParams)
+		}
+		p.TailIsActiveNow = v
+	}
+
+	for key, dst := range map[string]*time.Time{
+		"start": &p.Start,
+		"end":   &p.End,
+	} {
+		raw := values.Get(key)
+		if raw == "" {
+			continue
+		}
+		t, err := time.Parse(time.RFC3339, raw)
+		if err != nil {
+			return action, p, fmt.Errorf(
+				"%w: %s: %w", ErrHistoryParams, key, err)
+		}
+		*dst = t
+	}
+	p.Query.Start.HTime = p.Start
+	p.Query.End.HTime = p.End
+
+	if l := values.Get("limit"); l != "" {
+		n, err := strconv.Atoi(l)
+		if err != nil || n <= 0 {
+			return action, p, fmt.Errorf("%w: limit", ErrHistoryParams)
+		}
+		p.Limit = n
+	}
+
+	return action, p, nil
+}
+
+// splitCsv splits a comma-separated list into a state list.
+func splitCsv(s string) am.S {
+	if s == "" {
+		return nil
+	}
+
+	var ret am.S
+	for _, name := range strings.Split(s, ",") {
+		if name = strings.TrimSpace(name); name != "" {
+			ret = append(ret, name)
+		}
+	}
+
+	return ret
+}
+
+func tracerDataFromSerialized(ser *am.Serialized) *rpc.TracerData {
+	trackedIdxs := make([]int, len(ser.StateNames))
+	for i := range trackedIdxs {
+		trackedIdxs[i] = i
+	}
+	sum := ser.Time.Sum(nil)
+
+	return &rpc.TracerData{
+		MTime:           append(am.Time(nil), ser.Time...),
+		MTrackedTimeSum: sum,
+		QueueTick:       ser.QueueTick,
+		MachTick:        ser.MachineTick,
+		Checksum:        rpc.Checksum(sum, ser.QueueTick, ser.MachineTick),
+		Tracked:         ser.StateNames,
+		TrackedIdxs:     trackedIdxs,
+	}
+}
+
+// wsFrameRequest parses a WS frame into a GQL query, a serialized machine
+// request, or a history request, matching the frame encoding.
+func wsFrameRequest(
+	typ websocket.MessageType, data []byte,
+) (gqlQuery string, machID string, hist url.Values) {
+	unmarshal := json.Unmarshal
+	if typ == websocket.MessageBinary {
+		unmarshal = msgpack.Unmarshal
+	}
+
+	// a JSON/msgpack envelope, eg {"machine": "id"}
+	var env map[string]string
+	if err := unmarshal(data, &env); err == nil {
+		if id := env["machine"]; id != "" {
+			return "", id, nil
+		}
+		if id := env["history"]; id != "" {
+			hist = make(url.Values, len(env))
+			for key, val := range env {
+				hist.Set(key, val)
+			}
+			return "", "", hist
+		}
+	}
+
+	q := string(data)
+	if typ == websocket.MessageBinary {
+		// a msgpack-encoded GQL string
+		var str string
+		if err := msgpack.Unmarshal(data, &str); err == nil {
+			q = str
+		}
+	}
+
+	return strings.TrimSpace(q), "", nil
 }
 
 // encodeWS encodes v in the frame type's format.
