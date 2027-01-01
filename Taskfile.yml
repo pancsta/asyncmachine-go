@@ -28,7 +28,6 @@ tasks:
     deps: [generate]
     cmds:
       - task: link-pubsub
-      - task: tidy-pubsub
       - go build -o /dev/null $(go list ./examples/...
           | grep -v -E '/(wasm/client|fsm|nfa|temporal_expense)')
       - go build -o /dev/null ./pkg/...
@@ -42,8 +41,6 @@ tasks:
       GOOS: js
       GOARCH: wasm
     cmds:
-      # dedicated go.mod
-      - task: tidy-examples-wasm
       - cd ./examples/wasm_workflow &&
           go build -o /dev/null ./...
       - cd ./examples/wasm &&
@@ -546,6 +543,11 @@ tasks:
       - task: format
       - task: test-all
       - task: test-race
+
+  pre-push:
+    cmds:
+      - task: tidy-pubsub
+      - task: tidy-examples-wasm
 
   clean-lint:
     cmd: golangci-lint cache clean

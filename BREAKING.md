@@ -1,6 +1,6 @@
 # Breaking API changes
 
-Only `pkg/machine` and `pkg/states` adhere to semver. Semver of other packages is not guaranteed at the moment.
+Only `pkg/machine`, `pkg/states`, and `pkg/rpc` adhere to semver. Semver of other packages is not guaranteed at the moment.
 
 ## v0.19
 

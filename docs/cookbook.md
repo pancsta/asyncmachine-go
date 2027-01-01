@@ -189,7 +189,7 @@ import (
 
 ## Common env vars
 
-```bash
+```bash4
 AM_DEBUG=1
 AM_DBG_ADDR=1
 AM_LOG=3

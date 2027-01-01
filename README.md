@@ -46,7 +46,7 @@ It should be used to solve complexity in time.
 which implements [AOP](https://en.wikipedia.org/wiki/Aspect-oriented_programming) and [actor model](https://en.wikipedia.org/wiki/Actor_model)
 through a **[clock-based state machine](/pkg/machine/README.md)**. It features [atomic transitions](/docs/manual.md#transition-lifecycle),
 [relations](/docs/manual.md#relations), [transparent RPC](/pkg/rpc/README.md), [TUI debugger](/tools/cmd/am-dbg/README.md),
-[telemetry](/pkg/telemetry/README.md), [REPL](/tools/cmd/arpc/README.md), [selective distribution](/pkg/rpc/README.md#selective-distribution),
+[telemetry](/pkg/telemetry/README.md), [REPL](/tools/cmd/arpc/README.md), [Raft cluster](/pkg/cluster/README.md),
  [diagrams](/tools/cmd/am-vis/README.md), and [UDP-mesh discovery](/pkg/graph/README.md) (plus support for
 [WASM](/docs/wasm.md), [AI](/docs/ai.md), [WG](/tools/cmd/am-relay/README.md#wireguard)).
 
@@ -89,7 +89,8 @@ vector formats. It aims to create **autonomous** workflows with **organic** cont
 
 Besides the main use-case of **workflows**, it can be used for **stateful applications of any size** - daemons, UIs,
 stateful RPC UIs, configs, flag servers, live sessions, bots, firewalls, synchronization consensus, games, smart
-graphs, microservice orchestration, robots, contracts, streams, DI containers, message broking, test scenarios,
+graphs, microservice orchestration, multistep forms, metrics, robots,
+contracts, streams, DI containers, message broking, test scenarios,
 simulators, as well as **"real-time" systems** which rely on instant cancelation.
 
 <div align="center">
@@ -123,7 +124,7 @@ timeout, then mutate with typed args, on top of a state context.
 // state ctx is an expiration ctx
 ctx := client.Mach.NewStateCtx(ssC.WorkerReady)
 // clock-based subscription
-whenPayload := client.Mach.WhenTicks(ssC.WorkerPayload, 1, ctx)
+whenPayload := client.Mach.WhenTicks(ssC.ServerPayload, 1, ctx)
 // state mutation
 client.RpcWorker.NetMach.Add1(ssW.WorkRequested, Pass(&A{
     Input: 2}))
@@ -143,7 +144,7 @@ if err != nil {
     client.Mach.AddErr(err, nil)
     return // no err required
 }
-// client/WorkerPayload and mach/Ready activated
+// client/ServerPayload and mach/Ready activated
 ```
 
 <div align="center">
@@ -256,7 +257,7 @@ All examples and benchmarks can be found in [`/examples`](/examples/README.md).
   - migrating from [Temporal](/examples/temporal_expense)?
 - [`/tools/cmd/am-gen`](/tools/cmd/am-gen) and [`/docs/editors`](/docs/editors/README.md) will bootstrap
 - [`/tools/cmd/am-dbg`](/tools/cmd/am-dbg/README.md) will record every detail
-- code in [`/pkg/node`](/pkg/node) shows a high-level usage
+- code in [`/pkg/x/workerpool`](/pkg/x/workerpool) shows a high-level usage
 - and [reading tests](https://github.com/search?q=repo%3Apancsta%2Fasyncmachine-go+path%3A%2F.*_test.go%2F&type=code)
   is always a good idea
 
@@ -273,21 +274,22 @@ Other packages:
 
 - [`/pkg/rpc`](/pkg/rpc) Remote state machines, with the same API as local ones.
 - [`/pkg/history`](/pkg/history) History tracking and traversal in mem, KV, and SQL.
-- [`/pkg/integrations`](/pkg/integrations) Integrations for JSON, NATS, MCP, and yaegi.
 - [`/pkg/graph`](/pkg/graph) Directional multigraph of connected state machines (UDP synced).
+- [`/pkg/cluster`](/pkg/cluster) Raft-like aRPC cluster for fault-tolerance state source.
+- [`/pkg/integrations`](/pkg/integrations) Integrations for JSON, NATS, MCP, REST, gRPC, Ark ECS, yaegi.
 
 Experimental:
 
-- [`/pkg/node`](/pkg/node) Distributed worker pools with supervisors.
-- [`/pkg/pubsub`](/pkg/pubsub) Decentralized PubSub based on libp2p gossipsub.
+- [`/pkg/x/workerpool`](/pkg/x/workerpool) Distributed worker pools with supervisors.
+- [`/pkg/x/pubsub`](/pkg/x/pubsub) Decentralized PubSub based on libp2p gossipsub.
 
 ## [Devtools](/tools)
 
 - [`/tools/cmd/am-dbg`](/tools/cmd/am-dbg/README.md) Multi-client TUI debugger.
-- [`/tools/cmd/am-gen`](/tools/cmd/am-gen) Generates schema files and Grafana dashboards.
+- [`/tools/cmd/am-gen`](/tools/cmd/am-gen) Generates schema files, Grafanas, and code fixes.
 - [`/tools/cmd/arpc`](/tools/cmd/arpc) Network-native REPL and CLI.
-- [`/tools/cmd/am-vis`](/tools/cmd/am-vis) Generates D2 diagrams.
-- [`/tools/cmd/am-relay`](/tools/cmd/am-relay) Rotates logs and relays WASM.
+- [`/tools/cmd/am-vis`](/tools/cmd/am-vis) Generates D2 diagrams of the machine graph.
+- [`/tools/cmd/am-relay`](/tools/cmd/am-relay) Serves and converts formats from other pkgs.
 
 <div align="center">
     <a href="/tools/cmd/am-dbg/README.md">
@@ -307,7 +309,7 @@ Experimental:
 - [secai](https://github.com/pancsta/secai) - AI Workflows framework
   - [livepage](https://github.com/pancsta/livepage) [go-app](https://go-app.dev/) HTML projection ([code](https://github.com/pancsta/secai/tree/main/web/browser))
   - WebAssembly [go-app](https://go-app.dev/) PWA ([code](https://github.com/pancsta/secai/blob/v0.8.0/web))
-- Self-hosting of [pkg/rpc](pkg/rpc/states), [pkg/node](pkg/node/states), [pkg/pubsub](pkg/pubsub/states)
+- Self-hosting of [pkg/rpc](pkg/rpc/states), [pkg/x/workerpool](pkg/x/workerpool/states), [pkg/x/pubsub](pkg/x/pubsub/states)
 - [arpc REPL](/tools/repl/states) - Cobra-based REPL
 - [am-dbg TUI Debugger](/tools/debugger/states) - Single state-machine TUI app
 - [libp2p PubSub Simulator](https://github.com/pancsta/go-libp2p-pubsub-benchmark/#libp2p-pubsub-simulator) - Sandbox
