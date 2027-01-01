@@ -23,6 +23,7 @@ var MainMenu = []Entry{
 	{"", "", false, false},
 	{Url: "rpc", Path: "pkg/rpc/README.md"},
 	{Url: "graph", Path: "pkg/graph/README.md"},
+	{Url: "cluster", Path: "pkg/cluster/README.md"},
 	{Url: "integrations", Path: "pkg/integrations/README.md"},
 	{"", "", false, false},
 	{Url: "am-dbg", Path: "tools/cmd/am-dbg/README.md"},

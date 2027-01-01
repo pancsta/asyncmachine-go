@@ -23,4 +23,4 @@ jobs:
       - name: Go
         uses: golangci/golangci-lint-action@v9
         with:
-          args: --timeout 15m
+          args: --config config/.golangci.yml --timeout 15m

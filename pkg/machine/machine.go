@@ -104,8 +104,10 @@ type Machine struct {
 	groupsOrder []string
 	schemaMx    sync.RWMutex
 	// activeStates is a list of currently active schema.
-	activeStates   S
-	activeStatesMx sync.RWMutex
+	activeStates S
+	// activeStatesSet indexes activeStates for O(1) lookup.
+	activeStatesSet map[string]bool
+	activeStatesMx  sync.RWMutex
 	// queue of mutations to be executed.
 	queue []*Mutation
 	// queueTick is the number of times the queue has processed an appended
@@ -126,6 +128,8 @@ type Machine struct {
 	resolver RelationsResolver
 	// List of all the registered state names.
 	stateNames S
+	// stateNamesSet indexes stateNames for O(1) lookup.
+	stateNamesSet map[string]bool
 	// stateNamesExport is a cached copy of stateNames, see [Machine.StateNames].
 	stateNamesExport atomic.Pointer[S]
 	loopLock         sync.Mutex
@@ -235,17 +239,19 @@ func New(ctx context.Context, schema Schema, opts *Opts) *Machine {
 		QueueFork:        1000,
 		DisposeTimeout:   time.Second,
 
-		errInternalCh: make(chan error, 10),
-		id:            randId(16),
-		schema:        parsedStates,
-		clock:         Clock{},
-		activatedAt:   make(map[string]uint64),
-		handlers:      []*handler{},
-		handlerStart:  make(chan *handlerCall),
-		handlerEnd:    make(chan *handlerReturn),
-		handlerPanic:  make(chan recoveryData),
-		handlerTimer:  time.NewTimer(24 * time.Hour),
-		whenDisposed:  make(chan struct{}),
+		errInternalCh:   make(chan error, 10),
+		id:              randId(16),
+		schema:          parsedStates,
+		clock:           Clock{},
+		activatedAt:     make(map[string]uint64),
+		stateNamesSet:   make(map[string]bool),
+		activeStatesSet: make(map[string]bool),
+		handlers:        []*handler{},
+		handlerStart:    make(chan *handlerCall),
+		handlerEnd:      make(chan *handlerReturn),
+		handlerPanic:    make(chan recoveryData),
+		handlerTimer:    time.NewTimer(24 * time.Hour),
+		whenDisposed:    make(chan struct{}),
 		// queue ticks start from 1 to align with the [Result] enum
 		queueTick:       1,
 		pools:           map[string]*atomic.Int32{},
@@ -338,6 +344,7 @@ func New(ctx context.Context, schema Schema, opts *Opts) *Machine {
 		slices.Sort(m.stateNames)
 		m.clock[name] = 0
 	}
+	stateSet(m.stateNamesSet, m.stateNames)
 
 	// notify the resolver
 	m.resolver.NewSchema(m.schema, m.stateNames)
@@ -736,6 +743,8 @@ func (m *Machine) WhenNextActive(
 //		// Foo activated >5 times and Bar activated twice as much
 //		return c["Foo"] >= 10 && c["Bar"] >= 2*c["Foo"]
 //	}, nil)
+//
+// TODO v0.20 clockCheck QueryFn +api
 func (m *Machine) WhenQuery(
 	clockCheck func(clock Clock) bool, ctx context.Context,
 ) <-chan struct{} {
@@ -1352,7 +1361,14 @@ func (m *Machine) Is(states S) bool {
 
 // Is1 is [Machine.Is] for a single state.
 func (m *Machine) Is1(state string) bool {
-	return m.Is(S{state})
+	if m.disposing.Load() {
+		return false
+	}
+
+	m.activeStatesMx.RLock()
+	defer m.activeStatesMx.RUnlock()
+
+	return m.is1(state)
 }
 
 // is is an unsafe version of Is(), make sure to acquire activeStatesMx.
@@ -1360,20 +1376,38 @@ func (m *Machine) is(states S) bool {
 	if m.disposing.Load() {
 		return false
 	}
-	activeStates := m.activeStates
-	// TODO optimize, dont copy, use map index
 
 	for _, s := range states {
-		if !slices.Contains(m.stateNames, s) {
+		if !m.stateNamesSet[s] {
 			m.log(LogDecisions, "[is] state %s not found", s)
 			return false
 		}
-		if !slices.Contains(activeStates, s) {
+		if !m.activeStatesSet[s] {
 			return false
 		}
 	}
 
 	return true
+}
+
+// is1 is an unsafe version of Is1(), make sure to acquire activeStatesMx.
+func (m *Machine) is1(state string) bool {
+	if m.disposing.Load() {
+		return false
+	}
+	if !m.stateNamesSet[state] {
+		m.log(LogDecisions, "[is] state %s not found", state)
+		return false
+	}
+
+	return m.activeStatesSet[state]
+}
+
+// stateSet adds states to an existing lookup set.
+func stateSet(set map[string]bool, states S) {
+	for _, state := range states {
+		set[state] = true
+	}
 }
 
 // Not checks if **none** of the passed states are currently active.
@@ -1418,25 +1452,13 @@ func (m *Machine) Not1(state string) bool {
 //	// is(Foo) or is(Bar)
 //	machine.Any(S{"Foo"}, S{"Bar"}) // true
 func (m *Machine) Any(states ...S) bool {
-	for _, s := range states {
-		if m.Is(s) {
-			return true
-		}
-	}
-
-	return false
+	return slices.ContainsFunc(states, m.Is)
 }
 
 // Any1 is group call to [Machine.Is1], returns true if any of the params return
 // true from [Machine.Is1].
 func (m *Machine) Any1(states ...string) bool {
-	for _, s := range states {
-		if m.Is1(s) {
-			return true
-		}
-	}
-
-	return false
+	return slices.ContainsFunc(states, m.Is1)
 }
 
 // queueMutation queues a mutation to be executed. Returns >= 0 if the mutation
@@ -2035,6 +2057,7 @@ func (m *Machine) verifyStates(states S) error {
 
 	// memorize the state names order
 	m.stateNames = slicesUniq(states)
+	stateSet(m.stateNamesSet, m.stateNames)
 	m.stateNamesExport.Store(nil)
 	m.statesVerified.Store(true)
 
@@ -2070,6 +2093,10 @@ func (m *Machine) setActiveStates(
 	removedStates := StatesDiff(m.activeStates, targetStates)
 	noChangeStates := StatesDiff(targetStates, newStates)
 	m.activeStates = slices.Clone(targetStates)
+	for _, state := range removedStates {
+		m.activeStatesSet[state] = false
+	}
+	stateSet(m.activeStatesSet, targetStates)
 
 	toActivate := []string{}
 	schema := m.schemaSafe()
@@ -3710,6 +3737,8 @@ func (m *Machine) Import(data *Serialized) error {
 	// restore active states and clocks
 	var sum uint64
 	m.activeStates = nil
+	clear(m.activeStatesSet)
+	clear(m.stateNamesSet)
 	for idx, v := range data.Time {
 		state := data.StateNames[idx]
 		sum += v
@@ -3726,6 +3755,8 @@ func (m *Machine) Import(data *Serialized) error {
 
 	// restore ID and state names
 	m.stateNames = data.StateNames
+	stateSet(m.stateNamesSet, m.stateNames)
+	stateSet(m.activeStatesSet, m.activeStates)
 	m.stateNamesExport.Store(nil)
 	m.statesVerified.Store(true)
 	m.machineTick = data.MachineTick + 1
@@ -3999,7 +4030,7 @@ func (m *Machine) PoolSetLimitGlobal(limit int32) {
 // func (m *Machine) Go(ctx context.Context, fn func()) {
 
 // EvSource is sugar for creating an event for Ev* methods without having an
-// event. TODO add to Api
+// event. TODO v0.20 add to API as Api.NewEv
 func (m *Machine) EvSource(transitionId string) *Event {
 	return &Event{
 		MachineId:    m.Id(),
