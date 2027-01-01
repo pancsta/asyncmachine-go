@@ -144,6 +144,10 @@ github.com/ebitengine/purego v0.10.1 h1:dewVBCBT2GaMu1SrNTYxQhgQBethzfhiwvZiLGP/
 github.com/ebitengine/purego v0.10.1/go.mod h1:iIjxzd6CiRiOG0UyXP+V1+jWqUXVjPKLAI0mRfJZTmQ=
 github.com/efficientgo/core v1.0.0-rc.3 h1:X6CdgycYWDcbYiJr1H1+lQGzx13o7bq3EUkbB9DsSPc=
 github.com/efficientgo/core v1.0.0-rc.3/go.mod h1:FfGdkzWarkuzOlY04VY+bGfb1lWrjaL6x/GLcQ4vJps=
+github.com/exergy-dev/go-cql2 v0.0.0-20261124231238-bb0608f67c0c h1:UBG5OGcxg+XdNNkP6yO9yJEodoj/gnH0Mi1j4lbuP/k=
+github.com/exergy-dev/go-cql2 v0.0.0-20261124231238-bb0608f67c0c/go.mod h1:WbGLJ4SsvRQ98rYkDoT7nPolXqC0CJZFzo2yCqDXH3U=
+github.com/exergy-dev/go-topology-suite v0.1.3 h1:2iyx4W/wUKZhI4QVbYVbQT8f+ru5j8KB4ODb/4RgnOs=
+github.com/exergy-dev/go-topology-suite v0.1.3/go.mod h1:v7nmZ2V9uUBfYwfUDX6IFaWeOg/HaK0YvUm/Jvt9fYM=
 github.com/failsafe-go/failsafe-go v0.9.8 h1:NzahTEc+vg6FqCJV0Sy9mgwcaCemB81c8iSHWTF/urU=
 github.com/failsafe-go/failsafe-go v0.9.8/go.mod h1:wMKUFRbxxjWwvwhJttSiim9BaQssrlZV4lk0IwPkwUc=
 github.com/felixge/httpsnoop v1.1.0 h1:3YtUj32ZZkqZtt3sZZsClsymw/QDuVfpNhoA31zeORc=

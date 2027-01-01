@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	cql2 "github.com/exergy-dev/go-cql2"
 	"github.com/stretchr/testify/assert"
 
 	amhelp "github.com/pancsta/asyncmachine-go/pkg/helpers"
@@ -168,6 +169,176 @@ func newTestMach(
 	mach := am.New(ctx, schema, &am.Opts{Id: id, ParentId: parentId})
 
 	return mach
+}
+
+func TestWhenDynQuery(t *testing.T) {
+	mach := newTestMach(t, "dyn-query", "", "Foo", "Bar")
+
+	when := amhelp.WhenDynQuery(mach,
+		"(Foo >= 2 AND Bar = 1) OR Foo > 5", nil)
+
+	mach.Add1("Foo", nil) // 1, 0
+	select {
+	case <-when:
+		t.Fatal("should NOT match")
+	default:
+	}
+
+	mach.Add1("Bar", nil) // 1, 1
+	select {
+	case <-when:
+		t.Fatal("should NOT match")
+	default:
+	}
+
+	mach.Remove1("Foo", nil) // 2, 1 = match
+	select {
+	case <-when:
+	default:
+		t.Fatal("should match")
+	}
+}
+
+func TestWhenDynQueryFeatures(t *testing.T) {
+	tests := []struct {
+		name  string
+		query string
+	}{
+		{"json", `{"op":"and","args":[` +
+			`{"op":">=","args":[{"property":"Foo"},1]},` +
+			`{"op":"=","args":[{"property":"Bar"},1]}]}`},
+		{"between in", "Foo BETWEEN 1 AND 2 AND Bar IN (1, 3)"},
+		{"arithmetic", "Bar = 2*Foo - 1"},
+		{"modulo", "Foo % 2 = 1 AND Bar % 2 = 1"},
+		{"active inactive", "ACTIVE(Foo) AND ACTIVE(Bar) AND INACTIVE(Missing)"},
+		{"active string", "ACTIVE('Foo') AND INACTIVE('Missing')"},
+		{"active numeric", "ACTIVE(Foo) + INACTIVE(Missing) = 2"},
+		{"property compare", "Foo >= Bar AND Foo <= Bar"},
+		{"is not null", "Foo IS NOT NULL"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mach := newTestMach(t, "dyn-query-feature", "", "Foo", "Bar", "Baz")
+			mach.Add(am.S{"Foo", "Bar"}, nil) // 1, 1
+
+			when := amhelp.WhenDynQuery(mach, tt.query, nil)
+			if assert.NotNil(t, when) {
+				mach.Add1("Baz", nil)
+				select {
+				case <-when:
+				default:
+					t.Fatal("should match")
+				}
+			}
+		})
+	}
+}
+
+func TestWhenDynQueryInvalidFuncs(t *testing.T) {
+	for _, query := range []string{
+		"ACTIVE()",
+		"INACTIVE(Foo, Bar)",
+		"NOPE(Foo)",
+		"ACTIVE(1)",
+	} {
+		assert.Error(t, amhelp.ValidateDynQuery(query), query)
+	}
+}
+
+func TestWhenDynQueryExpr(t *testing.T) {
+	expr := cql2.And(
+		cql2.Or(
+			cql2.Eq("Foo", 1),
+			cql2.In("Foo", 2, 3),
+		),
+		cql2.Gte("Bar", 1),
+		cql2.Lt("Baz", 3),
+		cql2.IsNotNull("Foo"),
+	)
+
+	for _, enc := range []cql2.Encoding{cql2.EncodingText, cql2.EncodingJSON} {
+		query, err := cql2.Encode(expr.Node(), enc)
+		if !assert.NoError(t, err) {
+			continue
+		}
+
+		mach := newTestMach(t, "dyn-query-expr", "", "Foo", "Bar", "Baz")
+		mach.Add(am.S{"Foo", "Bar"}, nil) // 1, 1, 0
+
+		assert.NoError(t, amhelp.ValidateDynQuery(string(query)))
+		when := amhelp.WhenDynQuery(mach, string(query), nil)
+		mach.Add1("Baz", nil) // 1, 1, 1
+		select {
+		case <-when:
+		default:
+			t.Fatalf("query should match: %s", query)
+		}
+	}
+}
+
+func TestWhenDynQueryAst(t *testing.T) {
+	expr := cql2.And(
+		cql2.Or(
+			cql2.Eq("Foo", 1),
+			cql2.In("Foo", 2, 3),
+		),
+		cql2.Gte("Bar", 1),
+		cql2.Lt("Baz", 3),
+		cql2.IsNotNull("Foo"),
+	)
+
+	mach := newTestMach(t, "dyn-query-ast", "", "Foo", "Bar", "Baz")
+	mach.Add(am.S{"Foo", "Bar"}, nil) // 1, 1, 0
+
+	when := amhelp.WhenDynQueryAst(mach, expr.Node(), nil)
+	mach.Add1("Baz", nil) // 1, 1, 1
+	select {
+	case <-when:
+	default:
+		t.Fatal("query should match")
+	}
+
+	assert.Panics(t, func() {
+		amhelp.WhenDynQueryAst(mach, nil, nil)
+	})
+}
+
+func TestWhenDynQueryErrors(t *testing.T) {
+	mach := newTestMach(t, "dyn-query-errors", "", "Foo")
+
+	assert.Error(t, amhelp.ValidateDynQuery("Foo >"))
+	assert.Error(t, amhelp.ValidateDynQuery("Foo + 1"))
+	assert.Error(t, amhelp.ValidateDynQuery(
+		"S_INTERSECTS(geom, POINT(0 0))"))
+
+	// unknown properties evaluate to 0
+	assert.NoError(t, amhelp.ValidateDynQuery("Unknown > 1"))
+	when := amhelp.WhenDynQuery(mach, "Unknown = 0", nil)
+	mach.Add1("Foo", nil)
+	select {
+	case <-when:
+	default:
+		t.Fatal("should match")
+	}
+
+	// invalid queries panic
+	assert.Panics(t, func() {
+		amhelp.WhenDynQuery(mach, "Foo >", nil)
+	})
+}
+
+func TestWhenDynQueryCtx(t *testing.T) {
+	mach := newTestMach(t, "dyn-query-ctx", "", "Foo")
+	ctx, cancel := context.WithCancel(context.Background())
+	when := amhelp.WhenDynQuery(mach, "Foo > 100", ctx)
+
+	cancel()
+	mach.Add1("Foo", nil)
+	select {
+	case <-when:
+	case <-time.After(time.Second):
+		t.Fatal("ctx should close the channel")
+	}
 }
 
 func TestMachGroupFilter(t *testing.T) {
