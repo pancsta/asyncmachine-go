@@ -1,4 +1,4 @@
-package node
+package workerpool
 
 import (
 	"context"
@@ -10,10 +10,10 @@ import (
 
 	amhelp "github.com/pancsta/asyncmachine-go/pkg/helpers"
 	am "github.com/pancsta/asyncmachine-go/pkg/machine"
-	"github.com/pancsta/asyncmachine-go/pkg/node/states"
 	arpc "github.com/pancsta/asyncmachine-go/pkg/rpc"
 	ssrpc "github.com/pancsta/asyncmachine-go/pkg/rpc/states"
 	ampipe "github.com/pancsta/asyncmachine-go/pkg/states/pipes"
+	"github.com/pancsta/asyncmachine-go/pkg/x/workerpool/states"
 )
 
 var ssC = states.ClientStates
@@ -92,7 +92,7 @@ func NewClient(ctx context.Context, clientId string, workerKind string,
 	c := &Client{
 		Name:         name,
 		ConnTimeout:  5 * time.Second,
-		LogEnabled:   os.Getenv(EnvAmNodeLogClient) != "",
+		LogEnabled:   os.Getenv(EnvAmWorkerpoolLogClient) != "",
 		schemaClient: opts.ClientSchema,
 		schemaWorker: workerSchema,
 	}

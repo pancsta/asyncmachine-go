@@ -1,4 +1,4 @@
-package node
+package workerpool
 
 import (
 	"bufio"
@@ -18,10 +18,10 @@ import (
 	"github.com/pancsta/asyncmachine-go/internal/utils"
 	amhelp "github.com/pancsta/asyncmachine-go/pkg/helpers"
 	am "github.com/pancsta/asyncmachine-go/pkg/machine"
-	"github.com/pancsta/asyncmachine-go/pkg/node/states"
 	arpc "github.com/pancsta/asyncmachine-go/pkg/rpc"
 	ssrpc "github.com/pancsta/asyncmachine-go/pkg/rpc/states"
 	ampipe "github.com/pancsta/asyncmachine-go/pkg/states/pipes"
+	"github.com/pancsta/asyncmachine-go/pkg/x/workerpool/states"
 )
 
 var (
@@ -158,7 +158,7 @@ func NewSupervisor(
 		WorkerKind: workerKind,
 		WorkerBin:  workerBin,
 		Name:       name,
-		LogEnabled: os.Getenv(EnvAmNodeLogSupervisor) != "",
+		LogEnabled: os.Getenv(EnvAmWorkerpoolLogSupervisor) != "",
 
 		// defaults
 

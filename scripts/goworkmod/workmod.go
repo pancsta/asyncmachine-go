@@ -125,11 +125,8 @@ func run(cfg *config) error {
 	} else {
 		fmt.Printf("  work: %s (not found, assuming empty)\n", workPath)
 	}
-	// tidy needs the workspace replaces, so skip it for an assumed empty work
-	tidy := cfg.tidy && found
-	if cfg.tidy && !found {
-		fmt.Printf("  ! no go.work found, skipping tidy\n")
-	}
+	// tidy can also run for an assumed empty go.work in CI
+	tidy := cfg.tidy
 
 	// on revert, a missing use dir only means the key can't be derived
 	strict := cfg.strict && cfg.mode == modeApply

@@ -66,8 +66,8 @@ Examples:
   # /scripts is its own module, so go run needs GOWORK=off
   cd scripts
   GOWORK=off go run ./goworkmod apply -work ..            # the root go.mod
-  GOWORK=off go run ./goworkmod apply -work ../pkg/pubsub -tidy
-  GOWORK=off go run ./goworkmod revert -work ../pkg/pubsub
+  GOWORK=off go run ./goworkmod apply -work ../pkg/x/pubsub -tidy
+  GOWORK=off go run ./goworkmod revert -work ../pkg/x/pubsub
 `
 
 func runCLI(m mode, args []string) error {

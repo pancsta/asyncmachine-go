@@ -79,7 +79,7 @@ func TestApplyRevertRoundTrip(t *testing.T) {
 }
 
 func TestApplyParentModule(t *testing.T) {
-	// a nested module linking to its parent, like pkg/pubsub
+	// a nested module linking to its parent, like pkg/x/pubsub
 	root := t.TempDir()
 	sub := filepath.Join(root, "pkg", "sub")
 	write(t, filepath.Join(root, "go.mod"), "module example.com/root\n\ngo 1.21\n")

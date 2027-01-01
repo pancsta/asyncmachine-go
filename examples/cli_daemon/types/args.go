@@ -15,7 +15,6 @@ var ss = states.DaemonStates
 // ///// ARGS
 
 // ///// ///// /////
-// TODO add RPC args example from pkg/node
 
 const APrefix = "daemon"
 

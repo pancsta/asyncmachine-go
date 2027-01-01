@@ -39,8 +39,9 @@ var MainMenu = []Entry{
 
 	// hidden
 
-	{Url: "node", Path: "pkg/node/README.md", SkipMenu: true},
-	{Url: "pubsub", Path: "pkg/pubsub/README.md", SkipMenu: true},
+	{Url: "node", Path: "pkg/x/workerpool/README.md", SkipMenu: true},
+	{Url: "node", Path: "pkg/x/workerpool/README.md", SkipMenu: true},
+	{Url: "pubsub", Path: "pkg/x/pubsub/README.md", SkipMenu: true},
 
 	// examples
 

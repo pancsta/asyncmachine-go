@@ -27,10 +27,10 @@ import (
 	"github.com/pancsta/asyncmachine-go/internal/utils"
 	amhelp "github.com/pancsta/asyncmachine-go/pkg/helpers"
 	am "github.com/pancsta/asyncmachine-go/pkg/machine"
-	"github.com/pancsta/asyncmachine-go/pkg/pubsub/states"
-	udsTransport "github.com/pancsta/asyncmachine-go/pkg/pubsub/uds"
 	"github.com/pancsta/asyncmachine-go/pkg/rpc"
 	ssam "github.com/pancsta/asyncmachine-go/pkg/states"
+	"github.com/pancsta/asyncmachine-go/pkg/x/pubsub/states"
+	udsTransport "github.com/pancsta/asyncmachine-go/pkg/x/pubsub/uds"
 )
 
 // Topic is a single-topic PubSub based on lib2p-pubsub with manual discovery.

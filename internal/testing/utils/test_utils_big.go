@@ -10,7 +10,7 @@ import (
 
 	ss "github.com/pancsta/asyncmachine-go/internal/testing/states"
 	am "github.com/pancsta/asyncmachine-go/pkg/machine"
-	ssnode "github.com/pancsta/asyncmachine-go/pkg/node/states"
+	sswp "github.com/pancsta/asyncmachine-go/pkg/x/workerpool/states"
 )
 
 // isTinyGo reports whether the current build targets TinyGo.
@@ -19,8 +19,8 @@ const isTinyGo = false
 // inherit from RPC worker
 
 var (
-	RelsNodeWorkerSchema = ssnode.WorkerSchema.Merge(ss.States)
-	RelsNodeWorkerStates = am.SAdd(ss.Names, ssnode.WorkerStates.Names())
+	RelsNodeWorkerSchema = sswp.WorkerSchema.Merge(ss.States)
+	RelsNodeWorkerStates = am.SAdd(ss.Names, sswp.WorkerStates.Names())
 )
 
 // NewRelsNodeWorker creates a new Node worker machine with basic relations

@@ -1,4 +1,4 @@
-package node
+package workerpool
 
 import (
 	"context"
@@ -11,9 +11,9 @@ import (
 	"github.com/pancsta/asyncmachine-go/internal/utils"
 	amhelp "github.com/pancsta/asyncmachine-go/pkg/helpers"
 	am "github.com/pancsta/asyncmachine-go/pkg/machine"
-	"github.com/pancsta/asyncmachine-go/pkg/node/states"
 	"github.com/pancsta/asyncmachine-go/pkg/rpc"
 	ampipe "github.com/pancsta/asyncmachine-go/pkg/states/pipes"
+	"github.com/pancsta/asyncmachine-go/pkg/x/workerpool/states"
 )
 
 type SupervisorOpts struct {
@@ -47,7 +47,7 @@ func newBootstrap(ctx context.Context, super *Supervisor) (*bootstrap, error) {
 	b := &bootstrap{
 		Super:      super,
 		Name:       super.Name + utils.RandId(6),
-		LogEnabled: os.Getenv(EnvAmNodeLogSupervisor) != "",
+		LogEnabled: os.Getenv(EnvAmWorkerpoolLogSupervisor) != "",
 	}
 	mach, err := am.NewCommon(ctx, "nb-"+b.Name, states.BootstrapSchema,
 		ssB.Names(), b, super.Mach, &am.Opts{Tags: []string{"node-bootstrap"}})
