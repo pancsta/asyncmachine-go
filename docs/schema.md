@@ -8,7 +8,10 @@ This document contains a brief overview of `asyncmachine-go` schema formats. JSO
 - [Schema v3](#schema-v3)
 - [YAML Schema](#yaml-schema)
 - [YAML Machine](#yaml-machine)
+- [StringAll Format](#stringall-format)
+- [State Chain Format](#state-chain-format)
 - [URL Formats](#url-formats)
+- [Other Schemas](#other-schemas)
 
 ## Schema v0
 
@@ -175,7 +178,7 @@ type ServerGroupsDef struct {
 
 // ServerSchema represents all relations and properties of ClientStates.
 var ServerSchema = Schema{}.Merge(
-    // inherit from SharedStruct
+    // inherit from SharedSchema
     SharedSchema,
     am.Schema{
 
@@ -321,7 +324,7 @@ var ServerSchema = am.Schema{
 }
 ```
 
-See [`/tools/generator`](/tools/generator/README.md) for a generation scripts.
+See [`/tools/cmd/am-gen`](/tools/cmd/am-gen/README.md) for generation scripts.
 
 ## YAML Schema
 
@@ -373,6 +376,22 @@ queue_tick: 25
 machine_tick: 1
 ```
 
+## StringAll Format
+
+`Machine.StringAll()` returns a one-line snapshot of all states and their clock ticks:
+
+```text
+(Active1:1 Active2:3) [Inactive1:0 Inactive2:2]
+```
+
+## State Chain Format
+
+A state chain is an ordered activation sequence (represented as an `am.S`):
+
+```go
+ActiveWayBefore ActiveBefore_ActiveBeforeToo ActiveNow
+```
+
 ## URL Formats
 
 Machine addresses are implemented in `am-dbg` and `am-vis` for convenient copy-pasta.
@@ -396,4 +415,49 @@ Example:
 mach://auth-service/hd723h2hd/2?state=Ready&t=1450
 ```
 
-// TODO ctx://mach/state/tick format for state contexts
+### State Context URLs
+
+**Format**: `ctx://<mach-id>/<state>/<tick>`
+
+State context URLs point to a specific state clock tick, as created by
+[`Machine.NewStateCtx`](https://pkg.go.dev/github.com/pancsta/asyncmachine-go/pkg/machine#Machine.NewStateCtx).
+
+- **Host (`MachId`)**: State machine identifier.
+- **State**: State name whose clock tick is referenced.
+- **Tick**: State clock tick (`uint64`) at which the context was created.
+
+Example:
+
+```text
+ctx://auth-service/Ready/7
+```
+
+## Other Schemas
+
+### JSON Schemas
+
+- [`getter_req.json`](/docs/jsonschema/getter_req.json) — getter request.
+- [`getter_resp.json`](/docs/jsonschema/getter_resp.json) — getter response.
+- [`msg_kind_req.json`](/docs/jsonschema/msg_kind_req.json) — message kind
+  request.
+- [`msg_kind_resp.json`](/docs/jsonschema/msg_kind_resp.json) — message kind
+  response.
+- [`mutation_req.json`](/docs/jsonschema/mutation_req.json) — mutation request.
+- [`mutation_resp.json`](/docs/jsonschema/mutation_resp.json) — mutation
+  response.
+- [`waiting_req.json`](/docs/jsonschema/waiting_req.json) — waiting request.
+- [`waiting_resp.json`](/docs/jsonschema/waiting_resp.json) — waiting response.
+
+### OpenAPI
+
+- [`rest.yaml`](/docs/openapi/rest.yaml) — JSON REST API for state machines.
+- [`relay.yaml`](/docs/openapi/relay.yaml) — combined `am-relay` HTTP and
+  WebSocket API.
+- [`netgraph.yaml`](/docs/openapi/netgraph.yaml) — NetworkGraph HTTP and
+  WebSocket API.
+
+### gRPC
+
+- [`api.proto`](/pkg/integrations/grpc/api.proto) — gRPC service and message
+  definitions.
+- [`grpc.md`](/docs/grpc.md) — generated gRPC API reference.

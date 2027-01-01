@@ -3,7 +3,7 @@ info:
   title: asyncmachine-go REST API
   description: |
     JSON REST API exposing a group of asyncmachines, implemented in
-    [`/pkg/integrations/rest`](../pkg/integrations/rest/rest.go).
+    [`/pkg/integrations/rest`](../../pkg/integrations/rest/rest.go).
 
     Start it with `am-relay`:
 
@@ -17,7 +17,7 @@ info:
 
     Machine lists support `amhelp.MachGroupFilter` query params. List params
     accept both repeated values and comma-separated values.
-  version: 0.1.0
+  version: 0.19.10
   license:
     name: MIT
     url: https://github.com/pancsta/asyncmachine-go/blob/master/LICENSE
