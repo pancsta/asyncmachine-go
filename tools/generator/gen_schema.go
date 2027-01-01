@@ -33,11 +33,13 @@ import (
 )
 
 const (
-	pkgMachine    = "github.com/pancsta/asyncmachine-go/pkg/machine"
-	pkgStates     = "github.com/pancsta/asyncmachine-go/pkg/states"
-	pkgRpcStates  = "github.com/pancsta/asyncmachine-go/pkg/rpc/states"
-	pkgWorkerPoolStates = "github.com/pancsta/asyncmachine-go/pkg/x/workerpool/states"
-	pkgGlobal     = "github.com/pancsta/asyncmachine-go/pkg/states/global"
+	pkgMachine          = "github.com/pancsta/asyncmachine-go/pkg/machine"
+	pkgStates           = "github.com/pancsta/asyncmachine-go/pkg/states"
+	pkgRpcStates        = "github.com/pancsta/asyncmachine-go/pkg/rpc/states"
+	pkgWorkerPoolStates = "github.com/pancsta/asyncmachine-go/pkg/x/" +
+		"workerpool/states"
+	pkgClusterStates = "github.com/pancsta/asyncmachine-go/pkg/cluster/states"
+	pkgGlobal        = "github.com/pancsta/asyncmachine-go/pkg/states/global"
 )
 
 var (
@@ -84,6 +86,8 @@ func (g *SchemaGenerator) parseParams(p cli.SchemaParams) {
 				g.Mach.Add1(ssG.InheritRpcStateSource, nil)
 			case "workerpool/worker":
 				g.Mach.Add1(ssG.InheritNodeWorker, nil)
+			case "cluster":
+				g.Mach.Add1(ssG.InheritCluster, nil)
 			default:
 				// TODO err
 				panic(fmt.Sprintf("unknown inherit: %s", inherit))
@@ -209,6 +213,9 @@ func (g *SchemaGenerator) Output() string {
 	if g.Mach.Is1(ssG.InheritNodeWorker) {
 		f.ImportAlias(pkgWorkerPoolStates, "sswp")
 	}
+	if g.Mach.Is1(ssG.InheritCluster) {
+		f.ImportAlias(pkgClusterStates, "ssc")
+	}
 	if g.Global {
 		f.ImportAlias(pkgGlobal, ".")
 		// --global replaces the local states_utils.go (S, SAdd, ...) with a
@@ -287,6 +294,12 @@ func (g *SchemaGenerator) genStatesDef(f *jen.File) {
 				"StateSourceStatesDef",
 			)
 		}
+		if g.Mach.Is1(ssG.InheritCluster) {
+			addInherit(
+				"inherit from cluster/ClusterStatesDef", pkgClusterStates,
+				"ClusterStatesDef",
+			)
+		}
 	})
 }
 
@@ -301,6 +314,9 @@ func (g *SchemaGenerator) genGroupsDef(f *jen.File) {
 		}
 		if g.Mach.Is1(ssG.InheritNodeWorker) {
 			s.Op("*").Qual(pkgWorkerPoolStates, "WorkerGroupsDef")
+		}
+		if g.Mach.Is1(ssG.InheritCluster) {
+			s.Op("*").Qual(pkgClusterStates, "ClusterGroupsDef")
 		}
 		for _, group := range g.Groups {
 			s.Id(strings.Split(group, "(")[0]).Add(g.idS())
@@ -375,6 +391,10 @@ func (g *SchemaGenerator) genSchemaVar(f *jen.File, ssN string) {
 	if g.Mach.Is1(ssG.InheritNodeWorker) {
 		addInherit("inherit from workerpool/WorkerSchema",
 			jen.Qual(pkgWorkerPoolStates, "WorkerSchema"))
+	}
+	if g.Mach.Is1(ssG.InheritCluster) {
+		addInherit("inherit from cluster/ClusterSchema",
+			jen.Qual(pkgClusterStates, "ClusterSchema"))
 	}
 	mergeArgs = append(mergeArgs, schemaLit)
 
@@ -471,6 +491,10 @@ func (g *SchemaGenerator) genExports(f *jen.File, ssN, sgN string) {
 		if g.Mach.Is1(ssG.InheritNodeWorker) {
 			newGroupsArgs = append(newGroupsArgs,
 				jen.Qual(pkgWorkerPoolStates, "WorkerGroups"))
+		}
+		if g.Mach.Is1(ssG.InheritCluster) {
+			newGroupsArgs = append(newGroupsArgs,
+				jen.Qual(pkgClusterStates, "ClusterGroups"))
 		}
 		v.Id(sgN).Op("=").Qual(pkgMachine, "NewStateGroups").Call(newGroupsArgs...)
 
@@ -1121,7 +1145,7 @@ func mutationsMapCode(amPath string, mutations map[string]am.S) jen.Code {
 		for _, target := range mutations[source] {
 			targets = append(targets, jen.Lit(target))
 		}
-		dict[jen.Lit(source)] = jen.Qual(amPath, "S").Values(targets...)
+		dict[jen.Lit(source)] = jen.Values(targets...)
 	}
 
 	return jen.Map(jen.String()).Qual(amPath, "S").Values(dict)

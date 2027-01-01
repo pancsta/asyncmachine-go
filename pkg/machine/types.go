@@ -268,10 +268,6 @@ type Api interface {
 
 	// Checking (local)
 
-	// Err returns the last error.
-	Err() error
-	// IsErr checks if the machine has the StateException state currently active.
-	IsErr() bool
 	// Is checks if all the passed states are currently active.
 	//
 	// 	machine.StringAll() // ()[Foo:0 Bar:0 Baz:0]
@@ -346,6 +342,10 @@ type Api interface {
 	Transition() *Transition
 	// IsLocal returns true for *am.Machine and false for *arpc.NetworkMachine.
 	IsLocal() bool
+	// Err returns the last error.
+	Err() error
+	// IsErr checks if the machine has the StateException state currently active.
+	IsErr() bool
 	// ErrInternal returns a channel which receives handler and eval timeout
 	// errors, so they can be handled accordingly without passing through
 	// mutations.
@@ -611,7 +611,7 @@ type Api interface {
 	// disposal via dedicated states.
 	OnDispose(fn HandlerDispose)
 
-	// Deprecated, to be removed soon.
+	// Deprecated, TODO to be removed soon.
 
 	// BindHandlers is deprecated, use [Api.HandlersBind].
 	// Deprecated.

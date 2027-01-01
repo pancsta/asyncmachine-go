@@ -1480,12 +1480,10 @@ func (m *NetworkMachine) Export() (*am.Serialized, am.Schema, error) {
 	m.schemaMx.RLock()
 	defer m.schemaMx.RUnlock()
 
-	m.log(am.LogChanges, "[import] exported at %d ticks", m.time(nil))
-
 	return &am.Serialized{
 		ID:          m.id,
-		Time:        m.time(nil),
-		StateNames:  m.StateNames(),
+		Time:        slices.Clone(m.machTime),
+		StateNames:  slices.Clone(m.stateNames),
 		MachineTick: m.machTick,
 		QueueTick:   m.queueTick,
 	}, m.schema.Clone(), nil

@@ -17,6 +17,7 @@ type GeneratorStatesDef struct {
 	// pkg/*
 	InheritRpcStateSource string
 	InheritNodeWorker     string
+	InheritCluster        string
 
 	// rest
 	Inherit         string
@@ -42,6 +43,9 @@ var GeneratorSchema = am.Schema{
 		Add:    S{ssG.GroupsInherited},
 		Remove: S{ssG.InheritRpcStateSource},
 	},
+	ssG.InheritCluster: {
+		Add: S{ssG.GroupsInherited},
+	},
 
 	ssG.Inherit:         {Auto: true},
 	ssG.GroupsLocal:     {},
@@ -55,7 +59,8 @@ var (
 	ssG = am.NewStates(GeneratorStatesDef{})
 	sgG = am.NewStateGroups(GeneratorGroupsDef{
 		Inherit: S{ssG.InheritBasic, ssG.InheritConnected,
-			ssG.InheritRpcStateSource, ssG.InheritNodeWorker, ssG.InheritDisposed},
+			ssG.InheritRpcStateSource, ssG.InheritNodeWorker, ssG.InheritCluster,
+			ssG.InheritDisposed},
 	})
 
 	// GeneratorStates contains all the states for the Generator machine.

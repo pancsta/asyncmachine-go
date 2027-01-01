@@ -1302,7 +1302,9 @@ func (c *Client) RemoteUpdate(
 	}
 
 	// execute or fallback
-	c.clockUpdate(update, false)
+	if !c.clockUpdate(update, false) {
+		go c.Sync()
+	}
 
 	return nil
 }
