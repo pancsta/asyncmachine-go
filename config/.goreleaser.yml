@@ -1,4 +1,4 @@
-# .goreleaser.yml
+# config/.goreleaser.yml
 # TODO
 #  • only version: 2 configuration files are supported, yours is version: 0, please update your configuration
 #    • DEPRECATED: snapshot.name_template should not be used anymore, check https://goreleaser.com/deprecations#snapshotname_template for more info

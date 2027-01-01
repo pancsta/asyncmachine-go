@@ -123,7 +123,7 @@ type SkillsParams struct {
 
 // TODO enum, merge with schema.go
 var Inherits = []string{
-	"basic", "connected", "disposed", "rpc/statesrc", "node/worker",
+	"basic", "connected", "disposed", "rpc/statesrc", "workerpool/worker",
 }
 
 // SchemaParams are params for the states-file subcommand.
@@ -164,8 +164,8 @@ type SchemaParamsCommon struct {
 	// Inherit - Inherit from built-in states machines (comma separated or repeatable):
 	// - basic,connected
 	// - rpc/statesrc
-	// - node/worker
-	Inherit []string `arg:"-i,--inherit,separate" help:"Inherit from built-in state-machines: basic,disposed,connected,rpc/statesrc,node/worker"`
+	// - workerpool/worker
+	Inherit []string `arg:"-i,--inherit,separate" help:"Inherit from built-in state-machines: basic,disposed,connected,rpc/statesrc,workerpool/worker"`
 	// Group - Group to generate (repeatable). Eg: --group Group1 --group Group2
 	Group []string `arg:"--group,separate" help:"Repeatable group to generate. Eg: --group Group1 --group Group2"`
 	// Groups - Groups to generate. Eg: Group1,Group2
@@ -196,7 +196,7 @@ type StarterParams struct {
 	Args     bool     `arg:"-a,--args" default:"true" help:"Generate common args and for each state tagged #args"`
 	Path     string   `arg:"-p,--path" help:"Base path for the generated project directory"`
 	Force    bool     `arg:"-f,--force" help:"Override output files (if any)"`
-	Inherit  []string `arg:"-i,--inherit,separate" help:"Inherit from built-in state-machines: basic,connected,disposed,rpc/statesrc,node/worker (default: basic, disposed)"`
+	Inherit  []string `arg:"-i,--inherit,separate" help:"Inherit from built-in state-machines: basic,connected,disposed,rpc/statesrc,workerpool/worker (default: basic, disposed)"`
 	// NoReflect - Generate noreflect build tags and a gen/ subdir.
 	NoReflect bool `arg:"--noreflect" help:"Generate noreflect build tags and gen/ subdir"`
 	// later: Typesafe bool

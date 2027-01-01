@@ -1,4 +1,4 @@
-package node
+package workerpool
 
 import (
 	"context"
@@ -18,9 +18,9 @@ import (
 	amhelp "github.com/pancsta/asyncmachine-go/pkg/helpers"
 	amhelpt "github.com/pancsta/asyncmachine-go/pkg/helpers/testing"
 	am "github.com/pancsta/asyncmachine-go/pkg/machine"
-	"github.com/pancsta/asyncmachine-go/pkg/node/states"
 	arpc "github.com/pancsta/asyncmachine-go/pkg/rpc"
 	ssrpc "github.com/pancsta/asyncmachine-go/pkg/rpc/states"
+	"github.com/pancsta/asyncmachine-go/pkg/x/workerpool/states"
 )
 
 const defTimeout = 5 * time.Second
@@ -84,10 +84,10 @@ func TestFork1Process(t *testing.T) {
 		t.Fatal(err)
 	}
 	var wPath string
-	if strings.HasSuffix(wd, "pkg/node") {
+	if strings.HasSuffix(wd, "pkg/x/workerpool") {
 		wPath = "./test/worker/node_test_worker.go"
 	} else {
-		wPath = "./pkg/node/test/worker/node_test_worker.go"
+		wPath = "./pkg/x/workerpool/test/worker/node_test_worker.go"
 	}
 
 	// supervisor

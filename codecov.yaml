@@ -1,5 +1,5 @@
 ignore:
-  - "pkg/pubsub/uds/**" # belongs to libp2p
+  - "pkg/x/pubsub/uds/**" # belongs to libp2p
 
 component_management:
 
@@ -23,18 +23,26 @@ component_management:
       name: pkg/history
       paths:
         - pkg/history/**
-    - component_id: node
-      name: pkg/node
+    - component_id: workerpool
+      name: pkg/x/workerpool
       paths:
-        - pkg/node/**
+        - pkg/x/workerpool/**
     - component_id: pubsub
-      name: pkg/pubsub
+      name: pkg/x/pubsub
       paths:
-        - pkg/pubsub/**
+        - pkg/x/pubsub/**
     - component_id: rpc
       name: pkg/rpc
       paths:
         - pkg/rpc/**
+    - component_id: cluster
+      name: pkg/cluster
+      paths:
+        - pkg/cluster/**
+    - component_id: integrations
+      name: pkg/integrations
+      paths:
+        - pkg/integrations/**
     - component_id: states
       name: pkg/states
       paths:

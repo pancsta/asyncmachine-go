@@ -1,5 +1,5 @@
-// Package node provides distributed worker pools with supervisors.
-package node
+// Package workerpool provides distributed worker pools with supervisors.
+package workerpool
 
 import (
 	"encoding/gob"
@@ -11,10 +11,11 @@ import (
 )
 
 const (
-	// EnvAmNodeLogSupervisor enables extra logging for node supervisor.
-	EnvAmNodeLogSupervisor = "AM_NODE_LOG_SUPERVISOR"
-	// EnvAmNodeLogClient enables extra logging for node client.
-	EnvAmNodeLogClient = "AM_NODE_LOG_CLIENT"
+	// EnvAmWorkerpoolLogSupervisor enables extra logging for the workerpool
+	// supervisor.
+	EnvAmWorkerpoolLogSupervisor = "AM_WORKERPOOL_LOG_SUPERVISOR"
+	// EnvAmWorkerpoolLogClient enables extra logging for the workerpool client.
+	EnvAmWorkerpoolLogClient = "AM_WORKERPOOL_LOG_CLIENT"
 )
 
 // states of a worker
@@ -60,7 +61,6 @@ func AddErrWorker(event *am.Event, mach *am.Machine,
 }
 
 // AddErrWorkerStr wraps a msg in the ErrWorker sentinel and adds to a machine.
-// TODO add event param
 func AddErrWorkerStr(event *am.Event, mach *am.Machine,
 	msg string, args am.A,
 ) am.Result {
@@ -78,7 +78,6 @@ func AddErrPool(event *am.Event, mach *am.Machine,
 }
 
 // AddErrPoolStr wraps a msg in the ErrPool sentinel and adds to a machine.
-// TODO add event param
 func AddErrPoolStr(event *am.Event, mach *am.Machine,
 	msg string, args am.A,
 ) am.Result {
@@ -87,7 +86,6 @@ func AddErrPoolStr(event *am.Event, mach *am.Machine,
 }
 
 // AddErrRpc wraps an error in the ErrRpc sentinel and adds to a machine.
-// TODO add event param
 func AddErrRpc(event *am.Event, mach *am.Machine,
 	err error, args am.A,
 ) am.Result {
@@ -101,7 +99,7 @@ func AddErrRpc(event *am.Event, mach *am.Machine,
 
 // ///// ///// /////
 
-const APrefix = "am_node"
+const APrefix = "am_workerpool"
 
 type Args struct {
 	am.ArgsBase `json:"-"`

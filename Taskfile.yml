@@ -28,10 +28,11 @@ tasks:
     deps: [generate]
     cmds:
       - task: link-pubsub
+      - task: tidy-pubsub
       - go build -o /dev/null $(go list ./examples/...
           | grep -v -E '/(wasm/client|fsm|nfa|temporal_expense)')
       - go build -o /dev/null ./pkg/...
-      - cd ./pkg/pubsub && go build -o /dev/null ./...
+      - cd ./pkg/x/pubsub && go build -o /dev/null ./...
       - go build -o /dev/null ./internal/...
       - go build -o /dev/null ./tools/...
 
@@ -42,6 +43,7 @@ tasks:
       GOARCH: wasm
     cmds:
       # dedicated go.mod
+      - task: tidy-examples-wasm
       - cd ./examples/wasm_workflow &&
           go build -o /dev/null ./...
       - cd ./examples/wasm &&
@@ -99,7 +101,7 @@ tasks:
       - docker stop am-dbg
       - docker rm am-dbg
 
-  release: goreleaser release --clean --skip publish --skip validate
+  release: goreleaser release --config config/.goreleaser.yml --clean --skip publish --skip validate
 
   assets: git submodule update --init --recursive
 
@@ -264,7 +266,7 @@ tasks:
       - task: build-wasm
       - task: clean-test
       - go test ./... {{.CLI_ARGS}}
-      - cd ./pkg/pubsub && go test ./... {{.CLI_ARGS}}
+      - cd ./pkg/x/pubsub && go test ./... {{.CLI_ARGS}}
 
   test-all:
     env:
@@ -275,7 +277,7 @@ tasks:
       - task: build-wasm
       - task: clean-test
       - go test -tags integration ./... {{.CLI_ARGS}}
-      - cd ./pkg/pubsub && go test -tags integration ./... {{.CLI_ARGS}}
+      - cd ./pkg/x/pubsub && go test -tags integration ./... {{.CLI_ARGS}}
 
   test-integration:
     env:
@@ -304,7 +306,7 @@ tasks:
           ./pkg/rpc/test
           ./pkg/rpc/iroh
           {{.CLI_ARGS}}
-      - cd ./pkg/pubsub && go test -tags integration -p 1 --parallel 1 ./...
+      - cd ./pkg/x/pubsub && go test -tags integration -p 1 --parallel 1 ./...
 
   test-integration-dbg:
     env:
@@ -350,8 +352,8 @@ tasks:
   test-pubsub:
     env:
       AM_TEST_RUNNER: 1
-    desc: Run /pkg/pubsub tests (dedicated go.mod)
-    dir: pkg/pubsub
+    desc: Run /pkg/x/pubsub tests (dedicated go.mod)
+    dir: pkg/x/pubsub
     cmds:
       - task: link-pubsub
       - go test ./... {{.CLI_ARGS}}
@@ -360,18 +362,18 @@ tasks:
   test-integration-pubsub:
     env:
       AM_TEST_RUNNER: 1
-    desc: Run /pkg/pubsub integration tests (dedicated go.mod)
-    dir: pkg/pubsub
+    desc: Run /pkg/x/pubsub integration tests (dedicated go.mod)
+    dir: pkg/x/pubsub
     cmds:
       - task: link-pubsub
       - go test -tags integration -p 1 --parallel 1 ./... {{.CLI_ARGS}}
 
   link-pubsub:
-    desc: Link /pkg/pubsub to the monorepo (dev and CI only)
-    dir: pkg/pubsub
+    desc: Link /pkg/x/pubsub to the monorepo (dev and CI only)
+    dir: pkg/x/pubsub
     cmds:
       - test -f go.work || cp go.work.example go.work
-      - go work use . ../..
+      - go work use . ../../..
 
   tidy:
     desc: go root mod tidy with temporary monorepo links
@@ -388,12 +390,12 @@ tasks:
       - task: tidy-examples-wasm
 
   tidy-pubsub:
-    desc: Tidy /pkg/pubsub with a temporary monorepo link
+    desc: Tidy /pkg/x/pubsub with a temporary monorepo link
     cmds:
       - task: script-goworkmod
-        vars: {CLI_ARGS: 'apply -work ../pkg/pubsub -tidy'}
+        vars: {CLI_ARGS: 'apply -work ../pkg/x/pubsub -tidy'}
       - task: script-goworkmod
-        vars: {CLI_ARGS: 'revert -work ../pkg/pubsub'}
+        vars: {CLI_ARGS: 'revert -work ../pkg/x/pubsub'}
 
   tidy-examples-wasm:
     desc: Tidy /examples/wasm* with temporary monorepo links
@@ -497,7 +499,7 @@ tasks:
       - task: link-pubsub
       - task: clean-test
       - go test -p 1 --parallel 1 ./... {{.CLI_ARGS}}
-      - cd ./pkg/pubsub && go test -p 1 --parallel 1 ./... {{.CLI_ARGS}}
+      - cd ./pkg/x/pubsub && go test -p 1 --parallel 1 ./... {{.CLI_ARGS}}
 
   test-race:
     env:
@@ -508,7 +510,7 @@ tasks:
       - task: link-pubsub
       - task: clean-test
       - go test -v -race ./... {{.CLI_ARGS}}
-      - cd ./pkg/pubsub && go test -v -race ./... {{.CLI_ARGS}}
+      - cd ./pkg/x/pubsub && go test -v -race ./... {{.CLI_ARGS}}
 
   test-debugger:
     desc: Run local am-dbg integration tests
@@ -528,7 +530,7 @@ tasks:
 
   test-pubsub-trace:
     desc: Run the pubsub load test with tracing
-    dir: pkg/pubsub
+    dir: pkg/x/pubsub
     cmds:
       - task: link-pubsub
       - task: clean-test
@@ -591,9 +593,9 @@ tasks:
       - gocloc pkg/rpc --not-match=_test\.go
       - gocloc pkg/rpc --match=_test\.go
 
-      - printf "\n----- pkg/node\n\n"
-      - gocloc pkg/node --not-match=_test\.go
-      - gocloc pkg/node --match=_test\.go
+      - printf "\n----- pkg/x/workerpool\n\n"
+      - gocloc pkg/x/workerpool --not-match=_test\.go
+      - gocloc pkg/x/workerpool --match=_test\.go
 
       - printf "\n----- pkg/telemetry\n\n"
       - gocloc pkg/telemetry --not-match=_test\.go
@@ -641,15 +643,15 @@ tasks:
       - task: lint-go
       - task: lint-md
 
-  lint-go: $(go env GOPATH)/bin/golangci-lint run --fix --timeout 15m
+  lint-go: $(go env GOPATH)/bin/golangci-lint run --config config/.golangci.yml --fix --timeout 15m
 
-  # config in .rumdl.toml
+  # config in config/.rumdl.toml
   lint-md:
-    cmd: rumdl check . {{.CLI_ARGS}}
+    cmd: rumdl check -c config/.rumdl.toml . {{.CLI_ARGS}}
 
   lint-md-fix:
     desc: Fix auto-fixable markdown issues
-    cmd: rumdl check --fix . {{.CLI_ARGS}}
+    cmd: rumdl check -c config/.rumdl.toml --fix . {{.CLI_ARGS}}
 
   check-fmt:
     silent: false

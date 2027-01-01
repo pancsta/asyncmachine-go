@@ -10,9 +10,9 @@ import (
 	testutils "github.com/pancsta/asyncmachine-go/internal/testing/utils"
 	amhelp "github.com/pancsta/asyncmachine-go/pkg/helpers"
 	am "github.com/pancsta/asyncmachine-go/pkg/machine"
-	"github.com/pancsta/asyncmachine-go/pkg/node"
-	"github.com/pancsta/asyncmachine-go/pkg/node/states"
 	arpc "github.com/pancsta/asyncmachine-go/pkg/rpc"
+	"github.com/pancsta/asyncmachine-go/pkg/x/workerpool"
+	"github.com/pancsta/asyncmachine-go/pkg/x/workerpool/states"
 )
 
 var ssW = states.WorkerStates
@@ -42,7 +42,7 @@ func main() {
 		mach.SemLogger().SetLevel(am.LogEverything)
 		mach.HandlerTimeout = 2 * time.Minute
 	}
-	worker, err := node.NewWorker(ctx, "NTW", mach.Schema(),
+	worker, err := workerpool.NewWorker(ctx, "NTW", mach.Schema(),
 		mach.StateNames(), nil)
 	if err != nil {
 		panic(err)
@@ -85,7 +85,6 @@ func (w *workerHandlers) WorkRequestedState(e *am.Event) {
 		Source: e.Machine().Id(),
 	}
 
-	// TODO dedicated AClientSendPayload
 	e.Machine().Add1(ssW.ClientSendPayload, am.Pass(&arpc.AServerPayload{
 		Name:    w.Mach.Id(),
 		Payload: payload,

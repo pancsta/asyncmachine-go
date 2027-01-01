@@ -28,7 +28,7 @@ func TestSchema_All(t *testing.T) {
 		States: "State1,State2:multi",
 		SchemaParamsCommon: cli.SchemaParamsCommon{
 			Version: false,
-			Inherit: []string{"basic", "connected", "disposed", "node/worker", "rpc/statesrc"},
+			Inherit: []string{"basic", "connected", "disposed", "workerpool/worker", "rpc/statesrc"},
 			Groups:  "Group1,Group2",
 			Name:    "MyMach",
 		},
@@ -46,7 +46,7 @@ func TestSchema_All(t *testing.T) {
 		import (
 			"context"
 			am "github.com/pancsta/asyncmachine-go/pkg/machine"
-			ssnode "github.com/pancsta/asyncmachine-go/pkg/node/states"
+			sswp "github.com/pancsta/asyncmachine-go/pkg/node/states"
 			ssam "github.com/pancsta/asyncmachine-go/pkg/states"
 		)
 
@@ -63,14 +63,14 @@ func TestSchema_All(t *testing.T) {
 			*ssam.ConnectedStatesDef
 			// inherit from DisposedStatesDef
 			*ssam.DisposedStatesDef
-			// inherit from node/StateSourceStatesDef
-			*ssnode.StateSourceStatesDef
+			// inherit from workerpool/StateSourceStatesDef
+			*sswp.StateSourceStatesDef
 		}
 
 		// MyMachGroupsDef contains all the state groups [MyMach] state-machine.
 		type MyMachGroupsDef struct {
 			*ssam.ConnectedGroupsDef
-			*ssnode.WorkerGroupsDef
+			*sswp.WorkerGroupsDef
 			Group1 S
 			Group2 S
 		}
@@ -83,8 +83,8 @@ func TestSchema_All(t *testing.T) {
 			ssam.ConnectedSchema,
 			// inherit from DisposedSchema
 			ssam.DisposedSchema,
-			// inherit from node/WorkerSchema
-			ssnode.WorkerSchema,
+			// inherit from workerpool/WorkerSchema
+			sswp.WorkerSchema,
 			am.Schema{
 				ssM.State1: {},
 				ssM.State2: {
@@ -99,7 +99,7 @@ func TestSchema_All(t *testing.T) {
 			sgM = am.NewStateGroups(MyMachGroupsDef{
 				Group1: S{},
 				Group2: S{},
-			}, ssam.ConnectedGroups, ssnode.WorkerGroups)
+			}, ssam.ConnectedGroups, sswp.WorkerGroups)
 
 			// MyMachStates contains all the states for the [MyMach] state-machine.
 			MyMachStates = ssM

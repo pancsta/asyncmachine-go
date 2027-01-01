@@ -26,6 +26,8 @@ require (
 	github.com/bits-and-blooms/bitset v1.30.0 // indirect
 	github.com/carapace-sh/carapace-shlex/v2 v2.1.4 // indirect
 	github.com/d2lang/brotli v0.1.0 // indirect
+	github.com/exergy-dev/go-cql2 v0.0.0-20261124231238-bb0608f67c0c // indirect
+	github.com/exergy-dev/go-topology-suite v0.1.3 // indirect
 	github.com/go-sql-driver/mysql v1.10.2 // indirect
 	github.com/goforj/godump v1.8.0 // indirect
 	github.com/google/btree v1.1.2 // indirect

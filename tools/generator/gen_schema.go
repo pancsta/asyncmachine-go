@@ -36,7 +36,7 @@ const (
 	pkgMachine    = "github.com/pancsta/asyncmachine-go/pkg/machine"
 	pkgStates     = "github.com/pancsta/asyncmachine-go/pkg/states"
 	pkgRpcStates  = "github.com/pancsta/asyncmachine-go/pkg/rpc/states"
-	pkgNodeStates = "github.com/pancsta/asyncmachine-go/pkg/node/states"
+	pkgWorkerPoolStates = "github.com/pancsta/asyncmachine-go/pkg/x/workerpool/states"
 	pkgGlobal     = "github.com/pancsta/asyncmachine-go/pkg/states/global"
 )
 
@@ -82,7 +82,7 @@ func (g *SchemaGenerator) parseParams(p cli.SchemaParams) {
 				g.Mach.Add1(ssG.InheritDisposed, nil)
 			case "rpc/statesrc":
 				g.Mach.Add1(ssG.InheritRpcStateSource, nil)
-			case "node/worker":
+			case "workerpool/worker":
 				g.Mach.Add1(ssG.InheritNodeWorker, nil)
 			default:
 				// TODO err
@@ -207,7 +207,7 @@ func (g *SchemaGenerator) Output() string {
 		f.ImportAlias(pkgRpcStates, "ssrpc")
 	}
 	if g.Mach.Is1(ssG.InheritNodeWorker) {
-		f.ImportAlias(pkgNodeStates, "ssnode")
+		f.ImportAlias(pkgWorkerPoolStates, "sswp")
 	}
 	if g.Global {
 		f.ImportAlias(pkgGlobal, ".")
@@ -283,7 +283,7 @@ func (g *SchemaGenerator) genStatesDef(f *jen.File) {
 		}
 		if g.Mach.Is1(ssG.InheritNodeWorker) {
 			addInherit(
-				"inherit from node/StateSourceStatesDef", pkgNodeStates,
+				"inherit from workerpool/StateSourceStatesDef", pkgWorkerPoolStates,
 				"StateSourceStatesDef",
 			)
 		}
@@ -300,7 +300,7 @@ func (g *SchemaGenerator) genGroupsDef(f *jen.File) {
 			s.Op("*").Qual(pkgStates, "ConnectedGroupsDef")
 		}
 		if g.Mach.Is1(ssG.InheritNodeWorker) {
-			s.Op("*").Qual(pkgNodeStates, "WorkerGroupsDef")
+			s.Op("*").Qual(pkgWorkerPoolStates, "WorkerGroupsDef")
 		}
 		for _, group := range g.Groups {
 			s.Id(strings.Split(group, "(")[0]).Add(g.idS())
@@ -373,8 +373,8 @@ func (g *SchemaGenerator) genSchemaVar(f *jen.File, ssN string) {
 			jen.Qual(pkgRpcStates, "StateSourceSchema"))
 	}
 	if g.Mach.Is1(ssG.InheritNodeWorker) {
-		addInherit("inherit from node/WorkerSchema",
-			jen.Qual(pkgNodeStates, "WorkerSchema"))
+		addInherit("inherit from workerpool/WorkerSchema",
+			jen.Qual(pkgWorkerPoolStates, "WorkerSchema"))
 	}
 	mergeArgs = append(mergeArgs, schemaLit)
 
@@ -470,7 +470,7 @@ func (g *SchemaGenerator) genExports(f *jen.File, ssN, sgN string) {
 		}
 		if g.Mach.Is1(ssG.InheritNodeWorker) {
 			newGroupsArgs = append(newGroupsArgs,
-				jen.Qual(pkgNodeStates, "WorkerGroups"))
+				jen.Qual(pkgWorkerPoolStates, "WorkerGroups"))
 		}
 		v.Id(sgN).Op("=").Qual(pkgMachine, "NewStateGroups").Call(newGroupsArgs...)
 

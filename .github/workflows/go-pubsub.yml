@@ -1,4 +1,4 @@
-name: Go Test /pkg/pubsub
+name: Go Test /pkg/x/pubsub
 
 on: [push]
 
@@ -21,8 +21,8 @@ jobs:
 
       # run
 
-      - name: Test /pkg/pubsub
+      - name: Test /pkg/x/pubsub
         run: task test-pubsub
 
-      - name: Test /pkg/pubsub (integration)
+      - name: Test /pkg/x/pubsub (integration)
         run: task test-integration-pubsub
