@@ -2,6 +2,7 @@ package rpc
 
 import (
 	"context"
+	"errors"
 	"net"
 	"os"
 	"strconv"
@@ -218,9 +219,11 @@ func (m *Mux) accept(e *am.Event, l net.Listener) {
 	}))
 
 	for {
-		// TODO handle ErrListenerClosed and ErrServerClosed
 		conn, err := l.Accept()
 		if err != nil {
+			if errors.Is(err, net.ErrClosed) || mach.IsDisposed() {
+				return
+			}
 			mach.AddErr(err, nil)
 			continue
 		}
@@ -245,8 +248,13 @@ func (m *Mux) accept(e *am.Event, l net.Listener) {
 		// TODO optimize: re-use old instances?
 		// TODO handle with a state, not a goroutine
 		go func() {
+			// a concurrent shutdown can dispose the mux or server machines
+			defer func() { _ = recover() }()
 			// dispose on disconnect
 			muxCtx := m.Mach.NewStateCtx(ssM.Start)
+			if muxCtx.Err() != nil || server.Mach.IsDisposed() {
+				return
+			}
 			<-server.Mach.When1(ssS.ClientConnected, muxCtx)
 			<-server.Mach.WhenNot1(ssS.ClientConnected, muxCtx)
 			server.Stop(e, true)
