@@ -11,6 +11,7 @@
   - [**Basic**](/examples/basic)
   - [**CLI**](/examples/cli)
   - [**CLI Daemon**](/examples/cli_daemon)
+  - [**Mach Diagram**](/examples/mach_diagram/mach_diagram.go)
   - [**Mach Template**](/examples/mach_template/mach_template.go)
   - [**Tree State Source**](/examples/tree_state_source)
   - [**TUI**](/examples/tui)
@@ -21,7 +22,6 @@
   - [DAG Dependency Graph](/examples/dag_dependency_graph/dependency_graph.go)
   - [Fan Out Fan In](/examples/fan_out_in/example_fan_out_in.go)
   - [FSM - Finite State Machine](/examples/fsm/fsm_test.go)
-  - [Mach Diagram](/examples/mach_diagram/mach_diagram.go)
   - [NFA - Nondeterministic Finite Automaton](/examples/nfa/nfa_test.go)
   - [PATH Watcher](/examples/path_watcher/watcher.go)
   - [Pipes](/examples/pipes/example_pipes.go)
@@ -75,6 +75,13 @@ Very basic, yet modern example of **asyncmachine-go**.
 [go-arg](https://github.com/alexflint/go-arg) based CLI with an aRPC daemon example.
 
 - `#template #relations #handlers #arpc #payload #template`
+
+### [Mach Diagram](/examples/mach_diagram/mach_diagram.go)
+
+Live SVG diagram of a machine, rendered with `/tools/visualizer`.
+
+- `#diagram #visualizer #ui`
+- [origin](/tools/visualizer)
 
 ### [Mach Template](/examples/mach_template/mach_template.go)
 
@@ -131,13 +138,6 @@ Classic FSM example.
 
 - `#relations #handlers #negotiation #auto`
 - [origin](https://en.wikipedia.org/wiki/Finite-state_machine)
-
-### [Mach Diagram](/examples/mach_diagram/mach_diagram.go)
-
-Live SVG diagram of a machine, rendered with `/tools/visualizer`.
-
-- `#diagram #visualizer #ui`
-- [origin](/tools/visualizer)
 
 ### [NFA - Nondeterministic Finite Automaton](/examples/nfa/nfa_test.go)
 
@@ -252,7 +252,7 @@ go run github.com/pancsta/asyncmachine-go/tools/cmd/am-dbg@latest \
 
 - [secai](https://github.com/pancsta/secai) - AI Workflows framework
 - [secai Web UI](https://github.com/pancsta/secai/tree/main/web) - WebAssembly [go-app](https://go-app.dev/) PWA
-- Self-hosting of [pkg/rpc](/pkg/rpc/states), [pkg/node](/pkg/node/states), [pkg/pubsub](/pkg/pubsub/states)
+- Self-hosting of [pkg/rpc](/pkg/rpc/states), [pkg/x/workerpool](/pkg/x/workerpool/states), [pkg/x/pubsub](/pkg/x/pubsub/states)
 - [arpc REPL](/tools/repl/states) - Cobra-based REPL
 - [am-dbg TUI Debugger](/tools/debugger/states) - Single state-machine TUI app
 - [libp2p PubSub Simulator](https://github.com/pancsta/go-libp2p-pubsub-benchmark/#libp2p-pubsub-simulator) - Sandbox

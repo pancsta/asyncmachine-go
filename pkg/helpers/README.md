@@ -105,6 +105,8 @@ start (which is a common case).
 - WaitForErrAny
 - GroupWhen1
 - ExecAndClose
+- WhenDynQuery
+- WhenDynQueryAst
 - WhenFunc
 - WhenFuncErr
 - WhenFuncOk
@@ -140,6 +142,15 @@ if !amhelp.Wait(ctx, 1*time.Second) {
     return // expired
 }
 // wait ok
+```
+
+**Example** - wait for a dynamic CQL2 clock query.
+
+```go
+if err := amhelp.ValidateDynQuery("Foo >= 5 AND Bar > Foo"); err != nil {
+    return err
+}
+<-amhelp.WhenDynQuery(mach, "Foo >= 5 AND Bar > Foo", nil)
 ```
 
 **Example** - wait for Foo, Bar, or Exception.
@@ -223,7 +234,7 @@ amhelpt.AssertNoErrEver(t, mach)
 ## Complete API
 
 ```go
-Package-Level Functions (total 98)
+Package-Level Functions (total 101)
 
 	 func Activations(u uint64) int
 	 func Add1Async(ctx context.Context, mach am.Api, waitState string, addState string, args ...am.A) bool
@@ -314,12 +325,15 @@ Package-Level Functions (total 98)
 	 func TagSetValue(tags []string, key string, value string) ([]string, bool)
 	 func TagValue(tags []string, key string) string
 	 func TagValueInt(tags []string, key string) int
+	 func ValidateDynQuery(query string) error
 	 func Wait(ctx context.Context, length time.Duration) bool
 	 func WaitCh(ctx context.Context, length time.Duration) <-chan struct{}
 	 func WaitForAll(ctx context.Context, timeout time.Duration, chans ...<-chan struct{}) error
 	 func WaitForAny(ctx context.Context, timeout time.Duration, chans ...<-chan struct{}) error
 	 func WaitForErrAll(ctx context.Context, timeout time.Duration, mach am.Api, chans ...<-chan struct{}) error
 	 func WaitForErrAny(ctx context.Context, timeout time.Duration, mach *am.Machine, chans ...<-chan struct{}) error
+	 func WhenDynQuery(mach am.Api, query string, ctx context.Context) <-chan struct{}
+	 func WhenDynQueryAst(mach am.Api, node cql2.Node, ctx context.Context) <-chan struct{}
 	 func WhenFunc(fn func()) <-chan struct{}
 	 func WhenFuncErr(fn func() error) <-chan struct{}
 	 func WhenFuncOk(fn func() bool) <-chan bool

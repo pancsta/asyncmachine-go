@@ -77,7 +77,7 @@ state-machine can reject the mutation, as a part of the [negotiation phase](/doc
 
 Pipes work only within the same Golang process, but when combined with [`/pkg/rpc`](/pkg/rpc), we can effectively pipe
 states over the network. Some packages export predefined pipes for their state machines (eg [`/pkg/rpc`](/pkg/rpc) and
-[`/pkg/node`](/pkg/node)).
+[`/pkg/x/workerpool`](/pkg/x/workerpool)).
 
 ### Installation Pipes
 

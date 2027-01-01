@@ -186,20 +186,20 @@ AM_RELAY_ACL_MACH_ID=relay,browser-1
 AM_RELAY_ACL_API_KEY=secret-1,secret-2
 
 ### ### ###
-### NODE
+### WORKERPOOL
 ### ### ###
 
-# print log msgs from the Node supervisor
+# print log msgs from the workerpool supervisor
 # defaults to ""
-AM_NODE_LOG_SUPERVISOR=1
+AM_WORKERPOOL_LOG_SUPERVISOR=1
 
-# print log msgs from the Node client
+# print log msgs from the workerpool client
 # defaults to ""
-AM_NODE_LOG_CLIENT=1
+AM_WORKERPOOL_LOG_CLIENT=1
 
-# print log msgs from the Node worker
+# print log msgs from the workerpool worker
 # defaults to ""
-AM_NODE_LOG_WORKER=1
+AM_WORKERPOOL_LOG_WORKER=1
 
 ### ### ###
 ### PUB SUB

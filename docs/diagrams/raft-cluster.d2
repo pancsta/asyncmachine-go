@@ -1,0 +1,151 @@
+direction: down
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+# styles
+
+classes: {
+  link-rel: {
+    style: {
+      stroke-dash: 3
+    }
+  }
+  link-handler: {
+    style: {
+      stroke-dash: 3
+    }
+  }
+  link-sync: {
+    style: {
+      stroke: yellow
+      stroke-dash: 3
+    }
+  }
+  state: {
+    style: {
+      stroke: white
+      border-radius: 999
+      fill: "#45475A"
+      font-size: 20
+    }
+  }
+  mach: {
+    style: {
+      stroke: "#5F5C5C"
+      fill: "#262424"
+      font-size: 30
+    }
+  }
+  host: {
+    style: {
+      stroke: "#5F5C5C"
+      fill: "#302E2E"
+      font-size: 30
+    }
+  }
+  cluster: {
+    style: {
+      stroke: "#6C7086"
+      fill: "#1E1E2E"
+      font-size: 36
+      double-border: true
+    }
+  }
+  handler: {
+    style: {
+      fill: "black"
+    }
+  }
+  struct: {
+    style: {
+      fill: "#262424"
+      font-size: 30
+    }
+  }
+  transparent: {
+    style: {
+      opacity: 0
+    }
+  }
+  sequence: {
+    style: {
+      font-size: 16
+      stroke: "#7E7878"
+    }
+  }
+}
+
+# nodes
+
+c1: Client 1
+c2: Client 2
+
+cluster: Cluster (single State Source) {
+  m1: ClusterMachine 1 \n (leader) {
+    label.near: top-left
+    mach1: local mach
+    srv1: aRPC server
+    cli1: aRPC client
+
+    mach1.class: mach
+    srv1.class: struct
+    cli1.class: struct
+
+    mach1 -> srv1: expose
+  }
+  m1.class: host
+
+  m2: ClusterMachine 2 {
+    label.near: top-left
+    mach2: local mach
+    srv2: aRPC server
+    cli2: aRPC client
+
+    mach2.class: mach
+    srv2.class: struct
+    cli2.class: struct
+
+    mach2 -> srv2: expose
+  }
+  m2.class: host
+
+  m3: ClusterMachine 3 {
+    label.near: top-left
+    mach3: local mach
+    srv3: aRPC server
+    cli3: aRPC client
+
+    mach3.class: mach
+    srv3.class: struct
+    cli3.class: struct
+
+    mach3 -> srv3: expose
+  }
+  m3.class: host
+}
+
+c1.class: mach
+c2.class: mach
+cluster.class: cluster
+
+# relations
+
+c1 -> cluster.m1.srv1: aRPC
+c1 -> cluster.m2.srv2: fallback {class: link-rel}
+c1 -> cluster.m3.srv3: fallback {class: link-rel}
+
+c2 -> cluster.m1.srv1: aRPC
+c2 -> cluster.m2.srv2: fallback {class: link-rel}
+c2 -> cluster.m3.srv3: fallback {class: link-rel}
+
+# peer RPC between cluster machines
+cluster.m1.cli1 -> cluster.m2.srv2: aRPC
+cluster.m1.cli1 -> cluster.m3.srv3: aRPC
+cluster.m2.cli2 -> cluster.m1.srv1: aRPC
+cluster.m2.cli2 -> cluster.m3.srv3: aRPC {class: link-rel}
+cluster.m3.cli3 -> cluster.m1.srv1: aRPC
+cluster.m3.cli3 -> cluster.m2.srv2: aRPC {class: link-rel}
