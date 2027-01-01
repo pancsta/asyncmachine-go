@@ -148,8 +148,36 @@ func AMerge[K comparable, V any](maps ...map[K]V) map[K]V {
 
 // ///// ///// /////
 
-// S (state names) is a string list of state names.
+// S (state names) is a string list of state names, eg "StateName StateName2"
 type S []string
+
+// S2 (state names & ticks) is a string list of state names with tick values,
+// eg "StateName:10 StateName2:20"
+type S2 []string
+
+// M (machine & state names) is a string list of state names with tick values,
+// eg "MyMach:StateName MyMach:StateName2"
+type M []string
+
+// M2 (machine & state names & ticks) is a string list of state names with tick
+// values, eg "MyMach:StateName:10 MyMach:StateName2:20 MyMach:StateName3:*"
+type M2 []string
+
+// ActiveNow encodes states active at the same time as a single chain step,
+// joined with "_". It can be used with state chain queries in pkg/history, eg
+// "Step2_SameTime".
+func ActiveNow(states ...S) string {
+	if len(states) == 0 {
+		return ""
+	}
+
+	return strings.Join(states[0].Add(states[1:]...), "_")
+}
+
+// ActiveNow1 is like [ActiveNow], but accepts single state names.
+func ActiveNow1(states ...string) string {
+	return strings.Join(S(states).Unique(), "_")
+}
 
 // TODO NewS([]string, stateLists ... string) S
 //   - should filter newlines

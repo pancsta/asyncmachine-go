@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -110,12 +111,31 @@ func TestHistoryGraph(t *testing.T) {
 		t.Fatal("A was active in an inverted range")
 	}
 
+	// was-state-chain
+	resp = find(amtypes.HistWasStateChain, HistParams{
+		Chain: am.S{ssrel.A},
+	})
+	if !resp.Bool {
+		t.Fatal("A chain was not matched")
+	}
+	resp = find(amtypes.HistWasStateChain, HistParams{
+		Chain:           am.S{ssrel.A},
+		TailIsActiveNow: true,
+	})
+	if resp.Bool {
+		t.Fatal("A chain tail should not be active now")
+	}
+
 	// invalid params
 	if _, err := hg.History(ctx, "h-1", amtypes.HistActivatedBetween,
 		HistParams{}); !errors.Is(err, ErrHistoryParams) {
 		t.Fatalf("unexpected err: %v", err)
 	}
 	if _, err := hg.History(ctx, "h-1", amtypes.HistLatestActivated,
+		HistParams{}); !errors.Is(err, ErrHistoryParams) {
+		t.Fatalf("unexpected err: %v", err)
+	}
+	if _, err := hg.History(ctx, "h-1", amtypes.HistWasStateChain,
 		HistParams{}); !errors.Is(err, ErrHistoryParams) {
 		t.Fatalf("unexpected err: %v", err)
 	}
@@ -163,60 +183,105 @@ func TestHistoryGraphHttp(t *testing.T) {
 	}
 	base := "http://" + addr
 	httpc := httpx.New()
+	postHist := func(values url.Values) (HistoryResp, error) {
+		res := httpx.Post[string, HistoryResp](httpc, base+"/history",
+			values.Encode(),
+			httpx.Header("Content-Type", "application/x-www-form-urlencoded"))
+		return res.Body, res.Err
+	}
 
 	// find-latest, the default action
-	res := httpx.Get[HistoryResp](httpc, base+"/history?id=h-2")
-	if res.Err != nil {
-		t.Fatalf("history: %v", res.Err)
+	body, err := postHist(url.Values{"id": {"h-2"}})
+	if err != nil {
+		t.Fatalf("history: %v", err)
 	}
-	if len(res.Body.Records) != 1 || res.Body.Record == nil ||
-		res.Body.Action != amtypes.HistFindLatest {
-		t.Fatalf("unexpected history: %#v", res.Body)
+	if len(body.Records) != 1 || body.Record == nil ||
+		body.Action != amtypes.HistFindLatest {
+		t.Fatalf("unexpected history: %#v", body)
 	}
-	if res.Body.Records[0].Transition == nil {
-		t.Fatalf("missing transition: %#v", res.Body.Records[0])
+	if body.Records[0].Transition == nil {
+		t.Fatalf("missing transition: %#v", body.Records[0])
 	}
 
 	// latest-activated
-	res = httpx.Get[HistoryResp](httpc,
-		base+"/history?id=h-2&action=latest-activated&states=A,B")
-	if res.Err != nil {
-		t.Fatalf("latest-activated: %v", res.Err)
+	body, err = postHist(url.Values{
+		"id":     {"h-2"},
+		"action": {"latest-activated"},
+		"states": {"A,B"},
+	})
+	if err != nil {
+		t.Fatalf("latest-activated: %v", err)
 	}
-	if res.Body.State != ssrel.A {
-		t.Fatalf("latest activated = %q, want %q", res.Body.State, ssrel.A)
+	if body.State != ssrel.A {
+		t.Fatalf("latest activated = %q, want %q", body.State, ssrel.A)
 	}
 
 	// activated-between
 	start := time.Now().UTC().Add(-time.Hour).Format(time.RFC3339)
 	end := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
-	path := base + "/history?id=h-2&action=activated-between" +
-		"&state=" + ssrel.A + "&start=" + start + "&end=" + end
-	res = httpx.Get[HistoryResp](httpc, path)
-	if res.Err != nil {
-		t.Fatalf("activated-between: %v", res.Err)
+	body, err = postHist(url.Values{
+		"id":     {"h-2"},
+		"action": {"activated-between"},
+		"state":  {ssrel.A},
+		"start":  {start},
+		"end":    {end},
+	})
+	if err != nil {
+		t.Fatalf("activated-between: %v", err)
 	}
-	if !res.Body.Bool {
-		t.Fatalf("unexpected bool: %#v", res.Body)
+	if !body.Bool {
+		t.Fatalf("unexpected bool: %#v", body)
+	}
+
+	// was-state-chain
+	body, err = postHist(url.Values{
+		"id":       {"h-2"},
+		"action":   {"was-state-chain"},
+		"chain":    {"A"},
+		"tail":     {"true"},
+		"timeouts": {"nil"},
+	})
+	if err != nil {
+		t.Fatalf("was-state-chain: %v", err)
+	}
+	if !body.Bool {
+		t.Fatalf("unexpected state chain: %#v", body)
+	}
+	if code := getHistoryStatus(t, httpc, base, url.Values{
+		"id":     {"h-2"},
+		"action": {"was-state-chain"},
+		"chain":  {"A"},
+		"tail":   {"nope"},
+	}); code != http.StatusBadRequest {
+		t.Fatalf("invalid tail: %d", code)
+	}
+	if code := getHistoryStatus(t, httpc, base, url.Values{
+		"id":     {"h-2"},
+		"action": {"was-state-chain"},
+	}); code != http.StatusBadRequest {
+		t.Fatalf("missing chain: %d", code)
 	}
 
 	// invalid action
-	path = base + "/history?id=h-2&action=NOPE"
-	if code := getHistoryStatus(t, httpc, path); code !=
-		http.StatusBadRequest {
+	if code := getHistoryStatus(t, httpc, base, url.Values{
+		"id":     {"h-2"},
+		"action": {"NOPE"},
+	}); code != http.StatusBadRequest {
 		t.Fatalf("invalid action: %d", code)
 	}
 
 	// missing params
-	if code := getHistoryStatus(t, httpc,
-		base+"/history?id=h-2&action=activated-between"); code !=
-		http.StatusBadRequest {
+	if code := getHistoryStatus(t, httpc, base, url.Values{
+		"id":     {"h-2"},
+		"action": {"activated-between"},
+	}); code != http.StatusBadRequest {
 		t.Fatalf("missing params: %d", code)
 	}
 
 	// unknown machine
-	if code := getHistoryStatus(t, httpc,
-		base+"/history?id=nope"); code != http.StatusNotFound {
+	if code := getHistoryStatus(t, httpc, base, url.Values{
+		"id": {"nope"},
+	}); code != http.StatusNotFound {
 		t.Fatalf("missing machine: %d", code)
 	}
 
@@ -255,6 +320,25 @@ func TestHistoryGraphHttp(t *testing.T) {
 		t.Fatalf("ws latest activated = %q", hd.State)
 	}
 
+	// websocket, state chain
+	frame = `{"history": "h-2", "action": "was-state-chain", ` +
+		`"chain": "A", "tail": "true"}`
+	if err := conn.Write(ctx, websocket.MessageText,
+		[]byte(frame)); err != nil {
+		t.Fatal(err)
+	}
+	_, data, err = conn.Read(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hd = HistoryResp{}
+	if err := json.Unmarshal(data, &hd); err != nil {
+		t.Fatalf("ws json chain: %v: %s", err, data)
+	}
+	if !hd.Bool {
+		t.Fatalf("ws state chain: %#v", hd)
+	}
+
 	// websocket, msgpack
 	env, err := msgpack.Marshal(map[string]string{"history": "h-2"})
 	if err != nil {
@@ -284,12 +368,16 @@ func TestHistoryEnums(t *testing.T) {
 	if !amtypes.Endpoints.Contains(amtypes.EndpointHistory) {
 		t.Fatal("Endpoints misses EndpointHistory")
 	}
-	if got := amtypes.HistActions.Len(); got != 7 {
-		t.Fatalf("history actions = %d, want 7", got)
+	if got := amtypes.HistActions.Len(); got != 8 {
+		t.Fatalf("history actions = %d, want 8", got)
 	}
 	if action := amtypes.HistActions.Parse("find-latest"); action == nil ||
 		*action != amtypes.HistFindLatest {
 		t.Fatalf("unexpected find-latest action: %v", action)
+	}
+	if action := amtypes.HistActions.Parse("was-state-chain"); action == nil ||
+		*action != amtypes.HistWasStateChain {
+		t.Fatalf("unexpected was-state-chain action: %v", action)
 	}
 	if action := amtypes.HistActions.Parse("NOPE"); action != nil {
 		t.Fatalf("unexpected action: %v", action)
@@ -475,13 +563,17 @@ func applyHistoryUpdate(
 	}
 }
 
-// getHistoryStatus performs a GET and returns its status code.
-func getHistoryStatus(t *testing.T, c *httpx.Client, url string) int {
+// getHistoryStatus performs a POST /history form request and returns its status
+// code.
+func getHistoryStatus(
+	t *testing.T, c *httpx.Client, base string, values url.Values,
+) int {
 	t.Helper()
 
-	res := httpx.Get[[]byte](c, url)
+	res := httpx.Post[string, []byte](c, base+"/history", values.Encode(),
+		httpx.Header("Content-Type", "application/x-www-form-urlencoded"))
 	if res.Response == nil || res.Response.Response == nil {
-		t.Fatalf("get %s: %v", url, res.Err)
+		t.Fatalf("post %s/history: %v", base, res.Err)
 	}
 
 	return res.Response.StatusCode

@@ -262,6 +262,22 @@ func TestAMerge(t *testing.T) {
 	assert.Equal(t, 2, m["b"])
 }
 
+func TestActiveNow(t *testing.T) {
+	if os.Getenv(EnvAmTestDbgAddr) == "" {
+		t.Parallel()
+	}
+
+	assert.Equal(t, "Step2_SameTime", ActiveNow(S{"Step2", "SameTime"}))
+	assert.Equal(t, "Step2_SameTime",
+		ActiveNow(S{"Step2"}, S{"SameTime"}, S{"Step2"}))
+	assert.Equal(t, "Foo", ActiveNow(S{"Foo"}))
+	assert.Equal(t, "", ActiveNow())
+
+	assert.Equal(t, "Step2_SameTime", ActiveNow1("Step2", "SameTime"))
+	assert.Equal(t, "Step2_SameTime", ActiveNow1("Step2", "SameTime", "Step2"))
+	assert.Equal(t, "", ActiveNow1())
+}
+
 func TestStateUtils(t *testing.T) {
 	if os.Getenv(EnvAmTestDbgAddr) == "" {
 		t.Parallel()

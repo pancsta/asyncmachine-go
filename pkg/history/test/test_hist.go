@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	amhist "github.com/pancsta/asyncmachine-go/pkg/history"
+	am "github.com/pancsta/asyncmachine-go/pkg/machine"
 	amss "github.com/pancsta/asyncmachine-go/pkg/states"
 )
 
@@ -102,6 +103,97 @@ func AssertLatestStates(t *testing.T, mem amhist.MemoryApi) {
 	require.Equal(t, ss.Heartbeat,
 		mem.LatestDeactivated(ctx, ss.Start, ss.Heartbeat),
 		"Heartbeat was deactivated after Start")
+}
+
+// AssertStateChain tests ordered and same-time state chain queries. The memory
+// needs to track states from BasicStates.
+func AssertStateChain(t *testing.T, mem amhist.MemoryApi) {
+	ctx := context.Background()
+	mach := mem.Machine()
+
+	// activate Start, then Heartbeat + Healthcheck together, then Ready
+	mach.Add1(ss.Start, nil)
+	mach.Add(am.S{ss.Heartbeat, ss.Healthcheck}, nil)
+	mach.Add1(ss.Ready, nil)
+	require.NoError(t, mem.Sync(ctx))
+
+	chain := am.S{
+		ss.Start,
+		am.ActiveNow(am.S{ss.Heartbeat, ss.Healthcheck}),
+		ss.Ready,
+	}
+	check := func(
+		ch am.S, tail bool, timeouts string,
+	) bool {
+		return mem.WasStateChain(ctx, ch, &amhist.OptsStateChain{
+			StepTimeouts:    timeouts,
+			TailIsActiveNow: tail,
+		})
+	}
+	require.True(t, check(chain, false, ""))
+	require.True(t, check(chain, true, ""))
+	require.True(t, check(chain, false, "3 * nil"))
+
+	// per-step timeouts: Heartbeat tick diff between step 0 and step 1 is 1
+	timeout := "nil (Heartbeat <= 1) nil"
+	require.True(t, check(chain, false, timeout))
+	require.True(t, check(chain, false,
+		"nil (Heartbeat <= 1 AND Start <= 0) nil"))
+	require.True(t, check(chain, false,
+		"nil (Heartbeat + Start <= 2) nil"))
+	require.True(t, check(chain, false, "2 * nil (Heartbeat <= 1)"))
+	require.False(t, check(chain, false, "nil (Heartbeat <= 0) nil"))
+	require.True(t, check(chain, false,
+		"nil (Heartbeat <= 1) (Heartbeat <= 0)"))
+
+	// MTimeSum bounds: matched records have sums 1, 3, 4
+	bounds := func(min, max uint64) bool {
+		return mem.WasStateChain(ctx, chain, &amhist.OptsStateChain{
+			MTimeSumMin: min,
+			MTimeSumMax: max,
+		})
+	}
+	require.True(t, bounds(1, 4))
+	require.False(t, bounds(2, 4))
+	require.False(t, bounds(1, 3))
+
+	// invalid timeouts
+	badTimeouts := []string{
+		"(Heartbeat <= 1) nil nil",
+		"nil nil",
+		"nil",
+		"5 * nil",
+		"nil Heartbeat <= 1 nil",
+		"nil (Heartbeat <= ) nil",
+		"nil (Heartbeat <= 1 nil",
+		"nil 0 * nil nil",
+		"nil foo * nil nil",
+		"nil (Heartbeat <= 1) nil extra",
+	}
+	for _, bad := range badTimeouts {
+		require.False(t, check(chain, false, bad), "timeout: %s", bad)
+	}
+	cancelCtx, cancel := context.WithCancel(ctx)
+	cancel()
+	require.False(t, mem.WasStateChain(cancelCtx, chain, nil))
+
+	// wrong order
+	require.False(t, check(am.S{ss.Ready, ss.Start}, false, ""))
+	// same-time group split into separate steps
+	require.False(t, check(am.S{
+		ss.Start, ss.Heartbeat, ss.Healthcheck, ss.Ready,
+	}, false, ""))
+
+	// tail not active anymore
+	mach.Remove1(ss.Ready, nil)
+	require.NoError(t, mem.Sync(ctx))
+	require.True(t, check(chain, false, ""))
+	require.False(t, check(chain, true, ""))
+	require.True(t, check(chain, false, timeout))
+
+	// invalid chains
+	require.False(t, check(nil, false, ""))
+	require.False(t, check(am.S{ss.Start, "Unknown"}, false, ""))
 }
 
 func AssertGc(t *testing.T, mem amhist.MemoryApi, rounds int) {
