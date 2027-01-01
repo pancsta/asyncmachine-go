@@ -126,6 +126,13 @@ type HistParams struct {
 	Limit int
 	// Query are the filters of find-latest.
 	Query amhist.Query
+	// Chain is the state chain of was-state-chain.
+	Chain am.S
+	// TailIsActiveNow requires the chain tail to be active now.
+	TailIsActiveNow bool
+	// StepTimeouts are the per-step timeouts of was-state-chain: whitespace
+	// separated `nil`, `N * nil`, or parenthesized CQL2 expressions.
+	StepTimeouts string
 }
 
 // HistoryResp is the history payload of a machine.
@@ -503,6 +510,15 @@ func (hg *HistoryGraph) History(
 		}
 		resp.Records = records
 		resp.Record = mem.MachineRecord()
+
+	case amtypes.HistWasStateChain:
+		if len(p.Chain) == 0 {
+			return nil, fmt.Errorf("%w: chain is required", ErrHistoryParams)
+		}
+		resp.Bool = mem.WasStateChain(ctx, p.Chain, &amhist.OptsStateChain{
+			TailIsActiveNow: p.TailIsActiveNow,
+			StepTimeouts:    p.StepTimeouts,
+		})
 
 	default:
 		return nil, fmt.Errorf("%w: %s", ErrHistoryAction, action.Value)

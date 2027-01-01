@@ -1,4 +1,4 @@
-// Package shared contains graph types and helpers shared by the DbGraph
+// Package types contains graph types and helpers shared by the DbGraph
 // backends: the [DbGraph] interface, the mirror model types, and GQL model
 // helpers. Implementations: pkg/graph/gql (native, untagged),
 // pkg/graph/gochickpeas (native, untagged), and pkg/graph/frogql (wasm,
@@ -159,11 +159,14 @@ var (
 	HistLatestDeactivated = HistoryAction{"latest-deactivated"}
 	// HistFindLatest returns the latest history records.
 	HistFindLatest = HistoryAction{"find-latest"}
+	// HistWasStateChain returns true if the states were activated in chain
+	// order.
+	HistWasStateChain = HistoryAction{"was-state-chain"}
 
 	// HistActions enumerates all history API methods.
 	HistActions = enum.New(HistActivatedBetween, HistActiveBetween,
 		HistDeactivatedBetween, HistInactiveBetween, HistLatestActivated,
-		HistLatestDeactivated, HistFindLatest)
+		HistLatestDeactivated, HistFindLatest, HistWasStateChain)
 )
 
 // RelLabel returns the GQL edge label of a machine relation.
