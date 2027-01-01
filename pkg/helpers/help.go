@@ -10,6 +10,7 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
+	"math"
 	"os"
 	"reflect"
 	"regexp"
@@ -23,6 +24,8 @@ import (
 	"time"
 
 	"github.com/alitto/pond/v2"
+	cql2 "github.com/exergy-dev/go-cql2"
+	_ "github.com/exergy-dev/go-cql2/codecs"
 	"github.com/failsafe-go/failsafe-go"
 	"github.com/failsafe-go/failsafe-go/retrypolicy"
 
@@ -2411,6 +2414,358 @@ func WhenFuncOk(fn func() bool) <-chan bool {
 	}()
 
 	return resChan
+}
+
+// ValidateDynQuery validates a CQL2 query expression without a machine.
+//
+// Property names refer to state names and values to cumulative tick counts.
+// Supported operators: AND, OR, NOT, =, <>, <, <=, >, >=, BETWEEN, IN,
+// IS [NOT] NULL, and arithmetic (including `%`). Supported functions:
+// ACTIVE(state) and INACTIVE(state), checking odd/even clock ticks.
+// Unsupported CQL2 features and non-boolean queries return an error.
+func ValidateDynQuery(query string) error {
+	_, err := compileDynQuery(query)
+	return err
+}
+
+// EvalDynQuery evaluates a CQL2 query against the passed clock without a
+// machine. Supports `%`, ACTIVE(state), and INACTIVE(state). Missing properties
+// evaluate to 0.
+func EvalDynQuery(query string, clock am.Clock) (bool, error) {
+	fn, err := compileDynQuery(query)
+	if err != nil {
+		return false, err
+	}
+
+	return fn(clock), nil
+}
+
+// WhenDynQuery waits until the passed CQL2 query evaluates to true against the
+// machine's clock. The query can be CQL2-Text or CQL2-JSON.
+//
+// Property names refer to state names and values to cumulative tick counts.
+// Supported operators: AND, OR, NOT, =, <>, <, <=, >, >=, BETWEEN, IN,
+// IS [NOT] NULL, and arithmetic (including `%`). Supported functions:
+// ACTIVE(state) and INACTIVE(state), checking odd/even clock ticks.
+// Missing properties evaluate to 0.
+//
+// Panics on an invalid query. Use [ValidateDynQuery] for dynamic input.
+//
+// ctx: optional context that will close the channel early.
+//
+// # Example
+//
+//	<-WhenDynQuery(mach, "Foo >= 5 AND Bar > Foo", nil)
+func WhenDynQuery(
+	mach am.Api, query string, ctx context.Context,
+) <-chan struct{} {
+	fn, err := compileDynQuery(query)
+	if err != nil {
+		panic(err)
+	}
+
+	return mach.WhenQuery(fn, ctx)
+}
+
+// WhenDynQueryAst is like [WhenDynQuery], but accepts a go-cql2 AST node
+// instead of parsing a query string. The AST can come from [cql2.Parse] or
+// from an expression builder via [cql2.Expr.Node].
+//
+// Panics on an invalid AST or unsupported operator.
+func WhenDynQueryAst(
+	mach am.Api, node cql2.Node, ctx context.Context,
+) <-chan struct{} {
+	fn, err := compileDynAst(node)
+	if err != nil {
+		panic(err)
+	}
+
+	return mach.WhenQuery(fn, ctx)
+}
+
+func compileDynQuery(query string) (am.QueryFn, error) {
+	node, err := cql2.Parse([]byte(query), cql2.WithConformance(
+		cql2.ConfBasic|cql2.ConfAdvancedComparison|cql2.ConfArithmetic|
+			cql2.ConfPropertyProperty|cql2.ConfFunctions,
+	))
+	if err != nil {
+		return nil, err
+	}
+	return compileDynAst(node)
+}
+
+func compileDynAst(node cql2.Node) (am.QueryFn, error) {
+	if err := cql2.Validate(node); err != nil {
+		return nil, err
+	}
+	return compileDynBool(node)
+}
+
+func compileDynBool(
+	node cql2.Node,
+) (am.QueryFn, error) {
+	switch n := node.(type) {
+	case *cql2.BoolLit:
+		val := n.Value
+		return func(am.Clock) bool { return val }, nil
+
+	case *cql2.Op:
+		switch n.Op {
+		case cql2.OpAnd, cql2.OpOr:
+			args := make([]func(am.Clock) bool, len(n.Args))
+			for i, arg := range n.Args {
+				fn, err := compileDynBool(arg)
+				if err != nil {
+					return nil, err
+				}
+				args[i] = fn
+			}
+			if n.Op == cql2.OpAnd {
+				return func(c am.Clock) bool {
+					for _, fn := range args {
+						if !fn(c) {
+							return false
+						}
+					}
+					return true
+				}, nil
+			}
+			return func(c am.Clock) bool {
+				for _, fn := range args {
+					if fn(c) {
+						return true
+					}
+				}
+				return false
+			}, nil
+
+		case cql2.OpNot:
+			if len(n.Args) != 1 {
+				return nil, nofmt.Errorf("CQL2 NOT requires 1 argument")
+			}
+			fn, err := compileDynBool(n.Args[0])
+			if err != nil {
+				return nil, err
+			}
+			return func(c am.Clock) bool { return !fn(c) }, nil
+
+		case cql2.OpEq, cql2.OpNeq, cql2.OpLt, cql2.OpLte, cql2.OpGt,
+			cql2.OpGte:
+			if len(n.Args) != 2 {
+				return nil, nofmt.Errorf("CQL2 %s requires 2 arguments", n.Op)
+			}
+			left, err := compileDynNum(n.Args[0])
+			if err != nil {
+				return nil, err
+			}
+			right, err := compileDynNum(n.Args[1])
+			if err != nil {
+				return nil, err
+			}
+			op := n.Op
+			return func(c am.Clock) bool {
+				l, r := left(c), right(c)
+				switch op {
+				case cql2.OpEq:
+					return l == r
+				case cql2.OpNeq:
+					return l != r
+				case cql2.OpLt:
+					return l < r
+				case cql2.OpLte:
+					return l <= r
+				case cql2.OpGt:
+					return l > r
+				default:
+					return l >= r
+				}
+			}, nil
+
+		case cql2.OpBetween:
+			if len(n.Args) != 3 {
+				return nil, nofmt.Errorf("CQL2 BETWEEN requires 3 arguments")
+			}
+			val, err := compileDynNum(n.Args[0])
+			if err != nil {
+				return nil, err
+			}
+			lo, err := compileDynNum(n.Args[1])
+			if err != nil {
+				return nil, err
+			}
+			hi, err := compileDynNum(n.Args[2])
+			if err != nil {
+				return nil, err
+			}
+			return func(c am.Clock) bool {
+				v := val(c)
+				return lo(c) <= v && v <= hi(c)
+			}, nil
+
+		case cql2.OpIn:
+			if len(n.Args) != 2 {
+				return nil, nofmt.Errorf("CQL2 IN requires 2 arguments")
+			}
+			val, err := compileDynNum(n.Args[0])
+			if err != nil {
+				return nil, err
+			}
+			arr, ok := n.Args[1].(*cql2.ArrayLit)
+			if !ok {
+				return nil, nofmt.Errorf("CQL2 IN requires an array literal")
+			}
+			elems := make([]func(am.Clock) float64, len(arr.Elements))
+			for i, el := range arr.Elements {
+				fn, err := compileDynNum(el)
+				if err != nil {
+					return nil, err
+				}
+				elems[i] = fn
+			}
+			return func(c am.Clock) bool {
+				v := val(c)
+				for _, fn := range elems {
+					if v == fn(c) {
+						return true
+					}
+				}
+				return false
+			}, nil
+
+		case cql2.OpIsNull:
+			if len(n.Args) != 1 {
+				return nil, nofmt.Errorf("CQL2 IS NULL requires 1 argument")
+			}
+			if _, err := compileDynNum(n.Args[0]); err != nil {
+				return nil, err
+			}
+			// clock values are never null
+			return func(am.Clock) bool { return false }, nil
+
+		default:
+			return nil, nofmt.Errorf("unsupported CQL2 operator: %s", n.Op)
+		}
+
+	case *cql2.FunctionCall:
+		state, wantActive, err := dynActiveFunc(n)
+		if err != nil {
+			return nil, err
+		}
+		return func(c am.Clock) bool {
+			return am.IsActiveTick(c[state]) == wantActive
+		}, nil
+
+	default:
+		return nil, nofmt.Errorf(
+			"CQL2 query must evaluate to a boolean, got %T", node)
+	}
+}
+
+func dynActiveFunc(n *cql2.FunctionCall) (string, bool, error) {
+	name := strings.ToLower(n.Name)
+	var wantActive bool
+	switch name {
+	case "active":
+		wantActive = true
+	case "inactive":
+		wantActive = false
+	default:
+		return "", false, nofmt.Errorf("unsupported CQL2 function: %s", n.Name)
+	}
+	if len(n.Args) != 1 {
+		return "", false, nofmt.Errorf(
+			"CQL2 %s requires 1 argument", strings.ToUpper(name))
+	}
+	var state string
+	switch arg := n.Args[0].(type) {
+	case *cql2.PropertyRef:
+		state = arg.Name
+	case *cql2.StringLit:
+		state = arg.Value
+	default:
+		return "", false, nofmt.Errorf(
+			"CQL2 %s requires a state property or string", strings.ToUpper(name))
+	}
+	return state, wantActive, nil
+}
+
+func compileDynNum(
+	node cql2.Node,
+) (func(am.Clock) float64, error) {
+	switch n := node.(type) {
+	case *cql2.NumLit:
+		val, err := strconv.ParseFloat(string(n.Value), 64)
+		if err != nil {
+			return nil, nofmt.Errorf("invalid CQL2 number %q: %w", n.Value, err)
+		}
+		return func(am.Clock) float64 { return val }, nil
+
+	case *cql2.PropertyRef:
+		name := n.Name
+		return func(c am.Clock) float64 { return float64(c[name]) }, nil
+
+	case *cql2.Op:
+		switch n.Op {
+		case cql2.OpAdd, cql2.OpSub, cql2.OpMul, cql2.OpDiv, cql2.OpMod,
+			cql2.OpPow, cql2.OpIDiv:
+			if len(n.Args) < 2 {
+				return nil, nofmt.Errorf(
+					"CQL2 %s requires at least 2 arguments", n.Op)
+			}
+			args := make([]func(am.Clock) float64, len(n.Args))
+			for i, arg := range n.Args {
+				fn, err := compileDynNum(arg)
+				if err != nil {
+					return nil, err
+				}
+				args[i] = fn
+			}
+			op := n.Op
+			return func(c am.Clock) float64 {
+				res := args[0](c)
+				for _, fn := range args[1:] {
+					v := fn(c)
+					switch op {
+					case cql2.OpAdd:
+						res += v
+					case cql2.OpSub:
+						res -= v
+					case cql2.OpMul:
+						res *= v
+					case cql2.OpDiv:
+						res /= v
+					case cql2.OpMod:
+						res = math.Mod(res, v)
+					case cql2.OpPow:
+						res = math.Pow(res, v)
+					case cql2.OpIDiv:
+						res = math.Trunc(res / v)
+					}
+				}
+				return res
+			}, nil
+
+		default:
+			return nil, nofmt.Errorf(
+				"unsupported CQL2 operator in numeric expression: %s", n.Op)
+		}
+
+	case *cql2.FunctionCall:
+		state, wantActive, err := dynActiveFunc(n)
+		if err != nil {
+			return nil, err
+		}
+		return func(c am.Clock) float64 {
+			if am.IsActiveTick(c[state]) == wantActive {
+				return 1
+			}
+			return 0
+		}, nil
+
+	default:
+		return nil, nofmt.Errorf(
+			"unsupported CQL2 numeric operand: %T", node)
+	}
 }
 
 func ChanToCtx(ch <-chan struct{}) context.Context {

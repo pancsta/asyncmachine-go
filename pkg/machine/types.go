@@ -733,6 +733,11 @@ type StateIsActive map[string]bool
 
 // ///// ///// /////
 
+type (
+	QueryFn     func(clock Clock) bool
+	QueryDiffFn func(clockBefore, clockAfter Clock) bool
+)
+
 // Result enum is the result of a state [Transition]. [Queued] is a virtual
 // value and everything >= Queued (2) represents a queue tick on which the
 // mutation will be processed. It's useful for queued negotiations.
