@@ -1,0 +1,578 @@
+openapi: 3.0.3
+info:
+  title: asyncmachine-go NetworkGraph API
+  description: |
+    HTTP and WebSocket API exposing a `NetworkGraph` GQL database (`Db`) and an
+    optional sharded history mirror (`HistoryGraph`), implemented in
+    [`/pkg/graph/netgraph.go`](../../pkg/graph/netgraph.go).
+
+    Start it with `am-relay`:
+
+    ```bash
+    am-relay --graph --graph-db --graph-hist
+    ```
+
+    The relay mounts the handler under `/graph/`. It can also be used
+    standalone via `NetworkGraph.StartDbHttpServer` or `NetworkGraph.NewHandler`.
+
+    Responses are JSON by default. Requests with `Accept:
+    application/msgpack` or `Content-Type: application/msgpack` receive
+    msgpack instead. If `DbServerOpts.ApiKeys` is configured, every request
+    needs the `X-API-Key` header (or the key as a WebSocket subprotocol token).
+  version: 0.19.10
+  license:
+    name: MIT
+    url: https://github.com/pancsta/asyncmachine-go/blob/master/LICENSE
+servers:
+  - url: http://localhost:12736/graph
+    description: am-relay mounted NetworkGraph API
+  - url: http://localhost:12736
+    description: Standalone NetworkGraph DB server
+tags:
+  - name: Queries
+    description: Raw Graph Query Language (GQL) queries.
+  - name: Machines
+    description: Inspect mirrored machines.
+  - name: History
+    description: Query a machine's history.
+  - name: WebSocket
+    description: Frame-based WebSocket API.
+security:
+  - {}
+  - ApiKeyHeader: []
+paths:
+  /query:
+    post:
+      tags: [Queries]
+      operationId: execGql
+      summary: Execute a GQL statement
+      description: |
+        Executes a raw Graph Query Language statement against `NetworkGraph.Db`.
+        The body is trimmed and limited to 1 MiB. The result is an array of rows,
+        each a map of output column names to values (numbers are int64/float64).
+
+        GQL model:
+
+        ```gql
+        (:Machine {id, parent, schema_hash, mtime_sum, queue_tick, mach_tick})
+        (:State   {mach, name, tick, active})
+        (:Tag     {mach, name, value})
+        (Machine)-[:HAS]->(State)
+        (Machine)-[:HAS_TAG]->(Tag)
+        (Machine)-[:CHILD_OF]->(Machine)
+        (Machine)-[:CONNECTED_TO]->(Machine)
+        (State)-[:REQUIRE|ADD|REMOVE|AFTER]->(State)
+        ```
+      requestBody:
+        required: true
+        content:
+          text/plain:
+            schema:
+              type: string
+            example: "MATCH (m:Machine) RETURN m.id AS id"
+      responses:
+        '200':
+          description: Query rows keyed by output column name.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GqlResult'
+              example:
+                - id: my-machine
+            application/msgpack:
+              schema:
+                $ref: '#/components/schemas/GqlResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /machine:
+    get:
+      tags: [Machines]
+      operationId: getMachine
+      summary: Get a serialized machine
+      description: |
+        Rebuilds an `am.Serialized` from the mirrored GQL database, ordering
+        states by the schema's state index. Requires `NetworkGraph.Db`.
+      parameters:
+        - $ref: '#/components/parameters/MachineIdQuery'
+      responses:
+        '200':
+          description: Machine state.
+          content:
+            application/json:
+              schema:
+                $ref: 'rest.yaml#/components/schemas/Serialized'
+            application/msgpack:
+              schema:
+                $ref: 'rest.yaml#/components/schemas/Serialized'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /history:
+    post:
+      tags: [History]
+      operationId: queryHistory
+      summary: Run a history action
+      description: |
+        Runs a history API method of one tracked machine (`HistoryGraph`).
+        Params are sent as an `application/x-www-form-urlencoded` body (query
+        params are also accepted as fallback). `action` defaults to
+        `find-latest`.
+
+        - `*-between` actions require `state` and use `start`/`end` (RFC3339).
+        - `latest-*` actions require `states` (comma-separated).
+        - `find-latest` supports `start`, `end`, `limit`, and the `active`,
+          `activated`, `inactive`, `deactivated` filters (comma-separated).
+        - `was-state-chain` requires `chain` (comma-separated, with `_` for
+          same-transition state groups) and optionally `tail` and `timeouts`.
+          `timeouts` is positional with `chain`; steps are `nil`, `N * nil`, or
+          parenthesized CQL2 expressions evaluated against tick differences
+          between matched steps `i-1` and `i`.
+
+        List parameters are comma-separated strings.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/HistoryReq'
+      responses:
+        '200':
+          description: History action result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HistoryResp'
+            application/msgpack:
+              schema:
+                $ref: '#/components/schemas/HistoryResp'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /ws:
+    get:
+      tags: [WebSocket]
+      operationId: websocket
+      summary: WebSocket frame API
+      description: |
+        Upgrades the connection to a WebSocket. One frame per request, with the
+        reply encoded using the same frame type/encoding.
+
+        Text frames (JSON):
+
+        - Raw GQL text frame -> GQL rows as JSON.
+        - `{"machine": "<id>"}` -> `Serialized`.
+        - `{"history": "<id>", "action": "...", ...}` -> `HistoryResp`; all
+          values are strings and use the same params as `POST /history`.
+
+        Binary frames (msgpack):
+
+        - msgpack string with GQL -> msgpack rows.
+        - msgpack map `{"machine": "<id>"}` -> msgpack `Serialized`.
+        - msgpack map `{"history": "<id>", ...}` -> msgpack `HistoryResp`.
+
+        Errors are returned as `{"error": "..."}` in the same encoding.
+        When API keys are enabled, the key can be sent as a
+        `Sec-WebSocket-Protocol` token during the handshake.
+      responses:
+        '101':
+          description: Switching Protocols (WebSocket upgraded).
+        '400':
+          description: Invalid WebSocket handshake or request.
+          content:
+            application/json:
+              schema:
+                $ref: 'rest.yaml#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+components:
+  securitySchemes:
+    ApiKeyHeader:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: |
+        Optional API key. Required only when the server is configured with
+        `DbServerOpts.ApiKeys`. WebSocket clients may send it as a subprotocol
+        token instead.
+  parameters:
+    MachineIdQuery:
+      name: id
+      in: query
+      required: true
+      description: Machine ID.
+      schema:
+        type: string
+    Action:
+      name: action
+      in: query
+      description: History API action. Defaults to `find-latest`.
+      schema:
+        $ref: '#/components/schemas/HistoryAction'
+    State:
+      name: state
+      in: query
+      description: State name for the `*-between` bool actions.
+      schema:
+        type: string
+    States:
+      name: states
+      in: query
+      description: Comma-separated state names for `latest-*`.
+      schema:
+        type: string
+      example: A,B
+    Start:
+      name: start
+      in: query
+      description: Human time range start (RFC3339) for bool actions and `find-latest`.
+      schema:
+        type: string
+        format: date-time
+    End:
+      name: end
+      in: query
+      description: Human time range end (RFC3339) for bool actions and `find-latest`.
+      schema:
+        type: string
+        format: date-time
+    Limit:
+      name: limit
+      in: query
+      description: Max records for `find-latest`. Must be positive. Default 100.
+      schema:
+        type: integer
+        minimum: 1
+        default: 100
+    Active:
+      name: active
+      in: query
+      description: Comma-separated states active after the mutation (`find-latest`).
+      schema:
+        type: string
+    Activated:
+      name: activated
+      in: query
+      description: Comma-separated states activated during the transition (`find-latest`).
+      schema:
+        type: string
+    Inactive:
+      name: inactive
+      in: query
+      description: Comma-separated states inactive after the mutation (`find-latest`).
+      schema:
+        type: string
+    Deactivated:
+      name: deactivated
+      in: query
+      description: Comma-separated states deactivated during the transition (`find-latest`).
+      schema:
+        type: string
+    Chain:
+      name: chain
+      in: query
+      description: |
+        Comma-separated state chain steps for `was-state-chain`, eg
+        `ActiveWayBefore,ActiveBefore_ActiveBeforeToo,ActiveNow`. Underscore
+        encodes states activated in the same transition.
+      schema:
+        type: string
+      example: Downloaded,Step2_SameTime,Finished
+    Tail:
+      name: tail
+      in: query
+      description: Require the chain tail to be active now (`was-state-chain`).
+      schema:
+        type: boolean
+        default: false
+    Timeouts:
+      name: timeouts
+      in: query
+      description: |
+        Whitespace-separated per-step timeouts for `was-state-chain`, positional
+        with `chain`. Each step is `nil`, `N * nil` for N nil steps, or a
+        parenthesized CQL2 expression evaluated against tick differences between
+        matched steps `i-1` and `i`. The first step must be `nil`.
+      schema:
+        type: string
+      example: nil (Heartbeat <= 40) nil
+  responses:
+    BadRequest:
+      description: Invalid request, query, params, or missing DB/history.
+      content:
+        application/json:
+          schema:
+            $ref: 'rest.yaml#/components/schemas/Error'
+        application/msgpack:
+          schema:
+            $ref: 'rest.yaml#/components/schemas/Error'
+    Unauthorized:
+      description: Missing or invalid API key.
+      content:
+        application/json:
+          schema:
+            $ref: 'rest.yaml#/components/schemas/Error'
+    NotFound:
+      description: Machine not found or not tracked.
+      content:
+        application/json:
+          schema:
+            $ref: 'rest.yaml#/components/schemas/Error'
+        application/msgpack:
+          schema:
+            $ref: 'rest.yaml#/components/schemas/Error'
+    InternalServerError:
+      description: Internal server or backend error.
+      content:
+        application/json:
+          schema:
+            $ref: 'rest.yaml#/components/schemas/Error'
+        application/msgpack:
+          schema:
+            $ref: 'rest.yaml#/components/schemas/Error'
+  schemas:
+    MachineTime:
+      type: array
+      description: Machine time, a tick per state.
+      items:
+        type: integer
+        format: int64
+        minimum: 0
+    HistoryAction:
+      type: string
+      enum:
+        - activated-between
+        - active-between
+        - deactivated-between
+        - inactive-between
+        - latest-activated
+        - latest-deactivated
+        - find-latest
+        - was-state-chain
+    HistoryReq:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: string
+          description: Machine ID.
+        action:
+          $ref: '#/components/schemas/HistoryAction'
+        state:
+          type: string
+          description: State name for the `*-between` bool actions.
+        states:
+          type: string
+          description: Comma-separated state names for `latest-*`.
+          example: A,B
+        start:
+          type: string
+          format: date-time
+          description: Human time range start (RFC3339) for bool actions and `find-latest`.
+        end:
+          type: string
+          format: date-time
+          description: Human time range end (RFC3339) for bool actions and `find-latest`.
+        limit:
+          type: integer
+          minimum: 1
+          default: 100
+          description: Max records for `find-latest`. Must be positive. Default 100.
+        active:
+          type: string
+          description: Comma-separated states active after the mutation (`find-latest`).
+        activated:
+          type: string
+          description: Comma-separated states activated during the transition (`find-latest`).
+        inactive:
+          type: string
+          description: Comma-separated states inactive after the mutation (`find-latest`).
+        deactivated:
+          type: string
+          description: Comma-separated states deactivated during the transition (`find-latest`).
+        chain:
+          type: string
+          description: |
+            Comma-separated state chain steps for `was-state-chain`, eg
+            `ActiveWayBefore,ActiveBefore_ActiveBeforeToo,ActiveNow`. Underscore
+            encodes states activated in the same transition.
+          example: Downloaded,Step2_SameTime,Finished
+        tail:
+          type: boolean
+          default: false
+          description: Require the chain tail to be active now (`was-state-chain`).
+        timeouts:
+          type: string
+          description: |
+            Whitespace-separated per-step timeouts for `was-state-chain`, positional
+            with `chain`. Each step is `nil`, `N * nil` for N nil steps, or a
+            parenthesized CQL2 expression evaluated against tick differences between
+            matched steps `i-1` and `i`. The first step must be `nil`.
+          example: nil (Heartbeat <= 40) nil
+    HistoryResp:
+      type: object
+      description: |
+        History action result. JSON fields not set by the action are omitted.
+        Nested history records use Go field names in JSON and msgpack tags in
+        msgpack encodings.
+      required: [action, machine]
+      properties:
+        action:
+          $ref: '#/components/schemas/HistoryAction'
+        machine:
+          type: string
+          description: Machine ID.
+        bool:
+          type: boolean
+          description: |
+            Result of bool actions (`*-between`, `was-state-chain`). Omitted
+            when false in JSON.
+        state:
+          type: string
+          description: Result of `latest-activated` / `latest-deactivated`.
+        records:
+          type: array
+          description: Newest-first records of `find-latest`.
+          items:
+            $ref: '#/components/schemas/MemoryRecord'
+        record:
+          $ref: '#/components/schemas/MachineRecord'
+    MemoryRecord:
+      type: object
+      properties:
+        Time:
+          $ref: '#/components/schemas/TimeRecord'
+        Transition:
+          allOf:
+            - $ref: '#/components/schemas/TransitionRecord'
+          nullable: true
+    TimeRecord:
+      type: object
+      properties:
+        MutType:
+          type: integer
+          description: "`0` add, `1` remove, `2` set."
+        MTimeSum:
+          type: integer
+          format: int64
+          minimum: 0
+        MTimeTrackedSum:
+          type: integer
+          format: int64
+          minimum: 0
+        MTimeDiffSum:
+          type: integer
+          format: int64
+          minimum: 0
+        MTimeTrackedDiffSum:
+          type: integer
+          format: int64
+          minimum: 0
+        MTimeRecordDiffSum:
+          type: integer
+          format: int64
+          minimum: 0
+        HTime:
+          type: string
+          format: date-time
+        MTimeTracked:
+          $ref: '#/components/schemas/MachineTime'
+        MTimeTrackedDiff:
+          $ref: '#/components/schemas/MachineTime'
+        MachTick:
+          type: integer
+          format: int64
+          minimum: 0
+    TransitionRecord:
+      type: object
+      properties:
+        TransitionId:
+          type: string
+        TimeRecordId:
+          type: integer
+          format: int64
+          minimum: 0
+        SourceTx:
+          type: string
+        SourceMach:
+          type: string
+        IsAuto:
+          type: boolean
+        IsAccepted:
+          type: boolean
+        IsCheck:
+          type: boolean
+        IsBroken:
+          type: boolean
+        QueueLen:
+          type: integer
+          minimum: 0
+        QueuedAt:
+          type: integer
+          format: int64
+          minimum: 0
+        ExecutedAt:
+          type: integer
+          format: int64
+          minimum: 0
+        Called:
+          type: array
+          items:
+            type: integer
+        Arguments:
+          type: object
+          additionalProperties:
+            type: string
+    MachineRecord:
+      type: object
+      properties:
+        MachId:
+          type: string
+        StateNames:
+          type: array
+          items:
+            type: string
+        Schema:
+          $ref: 'rest.yaml#/components/schemas/Schema'
+        FirstTracking:
+          type: string
+          format: date-time
+        LastTracking:
+          type: string
+          format: date-time
+        LastSync:
+          type: string
+          format: date-time
+        MTime:
+          $ref: '#/components/schemas/MachineTime'
+        MTimeSum:
+          type: integer
+          format: int64
+          minimum: 0
+        MachTick:
+          type: integer
+          format: int64
+          minimum: 0
+        NextId:
+          type: integer
+          format: int64
+          minimum: 0
+    GqlRow:
+      type: object
+      description: Output row keyed by output column name.
+      additionalProperties: true
+    GqlResult:
+      type: array
+      items:
+        $ref: '#/components/schemas/GqlRow'

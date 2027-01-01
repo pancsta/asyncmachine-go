@@ -884,6 +884,11 @@ tasks:
     dir: scripts
     cmd: go run ./gen_jsonschema
 
+  gen-docs-grpc:
+    desc: Generate gRPC API reference from pkg/integrations/grpc/api.proto
+    dir: scripts
+    cmd: go run ./gen_grpc_docs
+
   web-dashboard-ttyd:
     silent: false
     env:

@@ -22,6 +22,7 @@ require (
 	go101.org/golds v0.8.2
 	golang.org/x/oauth2 v0.36.0
 	golang.org/x/tools v0.53.0
+	google.golang.org/protobuf v1.36.12
 )
 
 require (
@@ -94,7 +95,6 @@ require (
 	golang.zx2c4.com/wireguard v0.0.0-20261024220952-b3bc704ef0ee // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261118221215-c8830f628b3f // indirect
 	google.golang.org/grpc v1.85.0 // indirect
-	google.golang.org/protobuf v1.36.12 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 	gorm.io/datatypes v1.2.7 // indirect
 	gorm.io/driver/mysql v1.6.0 // indirect

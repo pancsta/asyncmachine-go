@@ -1,0 +1,544 @@
+openapi: 3.0.3
+info:
+  title: asyncmachine-go am-relay API
+  description: |
+    Combined HTTP API of [`am-relay`](../../tools/cmd/am-relay/README.md),
+    implementing REST (`--rest`), NetworkGraph HTTP/WebSocket (`--graph`,
+    `--graph-db`, `--graph-hist`), and WASM WebSocket tunnels (`--wasm`).
+
+    ```bash
+    am-relay --rest --grpc --graph --graph-db --graph-hist --wasm
+    ```
+
+    The same listener serves:
+
+    - `/rest/` — JSON REST API for state machines.
+    - `/graph/` — GQL, machines, history, and WebSocket for NetworkGraph.
+    - `/listen/` and `/dial/` — WebSocket-to-TCP tunnels (`--wasm`).
+    - `/` — optional static files (`--wasm-static-dir`).
+
+    Non-HTTP surfaces run separately:
+
+    - gRPC API at `localhost:12737` (`--grpc`, `--grpc-addr`), defined in
+      [`pkg/integrations/grpc/api.proto`](../../pkg/integrations/grpc/api.proto)
+      — see the [gRPC reference](../grpc.md).
+    - NetworkGraph UDP at `localhost:12735` (`--graph`, `--graph-addr`).
+
+    API-key ACL (`--acl-api-key`) is checked via the `X-API-Key` header, or as a
+    `Sec-WebSocket-Protocol` token for WebSocket handshakes. Tunnel machine IDs
+    are additionally checked against `--acl-mach-id`; WebSocket tunnel origins
+    against `--acl-ws-origin`. Relay HTTP ACL and API-key checks do not apply to
+    the gRPC listener.
+  version: 0.19.10
+  license:
+    name: MIT
+    url: https://github.com/pancsta/asyncmachine-go/blob/master/LICENSE
+servers:
+  - url: http://localhost:12736
+    description: am-relay default HTTP address
+tags:
+  - name: REST Machines
+    description: List, inspect, and create state machines over REST.
+  - name: REST Mutations
+    description: Change active states over REST.
+  - name: REST Waiting
+    description: Block until states become active or inactive.
+  - name: REST Lifecycle
+    description: Dispose machines over REST.
+  - name: Graph Queries
+    description: Raw Graph Query Language (GQL) queries.
+  - name: Graph Machines
+    description: Inspect mirrored graph machines.
+  - name: Graph History
+    description: Query a machine's history.
+  - name: Graph WebSocket
+    description: Frame-based NetworkGraph WebSocket API.
+  - name: Tunnels
+    description: WebSocket-to-TCP tunnels for WASM clients.
+  - name: Static
+    description: Optional static WASM files.
+security:
+  - {}
+  - ApiKeyHeader: []
+x-grpc:
+  proto: ../../pkg/integrations/grpc/api.proto
+  package: amgrpc
+  service: amgrpc.AsyncmachineService
+  address: localhost:12737
+  docs: ../grpc.md
+  methods:
+    - name: ListMachines
+      request: ListMachinesReq
+      response: ListMachinesResp
+    - name: GetMachine
+      request: GetMachineReq
+      response: Serialized
+    - name: CreateMachine
+      request: CreateMachineReq
+      response: Serialized
+    - name: Mutate
+      request: MutateReq
+      response: MutateResp
+    - name: Wait
+      request: WaitReq
+      response: WaitResp
+    - name: Dispose
+      request: DisposeReq
+      response: DisposeResp
+paths:
+  /rest/mach:
+    get:
+      tags: [REST Machines]
+      operationId: restListMachines
+      summary: List machines
+      description: |
+        Returns all machines in the group passing the filters, mounted at
+        `/rest/mach`. The result is filtered server-side using
+        `amhelp.MachGroup.Filter`.
+      parameters:
+        - $ref: 'rest.yaml#/components/parameters/IdFilter'
+        - $ref: 'rest.yaml#/components/parameters/IdSubstrFilter'
+        - $ref: 'rest.yaml#/components/parameters/IdRegexpFilter'
+        - $ref: 'rest.yaml#/components/parameters/IdPrefixFilter'
+        - $ref: 'rest.yaml#/components/parameters/IdSuffixFilter'
+        - $ref: 'rest.yaml#/components/parameters/ParentFilter'
+        - $ref: 'rest.yaml#/components/parameters/MtimeMinFilter'
+        - $ref: 'rest.yaml#/components/parameters/MtimeMaxFilter'
+        - $ref: 'rest.yaml#/components/parameters/MtimeStatesFilter'
+        - $ref: 'rest.yaml#/components/parameters/ActiveFilter'
+        - $ref: 'rest.yaml#/components/parameters/InactiveFilter'
+        - $ref: 'rest.yaml#/components/parameters/LimitFilter'
+        - $ref: 'rest.yaml#/components/parameters/StartIdxFilter'
+      responses:
+        '200':
+          description: Machines passing the filters.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: 'rest.yaml#/components/schemas/Serialized'
+        '400':
+          $ref: 'rest.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: 'netgraph.yaml#/components/responses/Unauthorized'
+    post:
+      tags: [REST Machines]
+      operationId: restCreateMachine
+      summary: Create a machine
+      description: |
+        Creates a new machine from `schema`, optionally restoring state from
+        the `am.Serialized` fields. The request can be built from the response
+        of `GET /rest/mach/{id}` by adding `schema`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: 'rest.yaml#/components/schemas/NewMachReq'
+            examples:
+              fresh:
+                summary: Fresh machine
+                value:
+                  id: consensus-1
+                  tags: [consensus]
+                  schema:
+                    Foo:
+                      require: [Bar]
+                    Bar: {}
+              restored:
+                summary: Restored machine
+                value:
+                  id: consensus-1
+                  machine_tick: 5
+                  state_names: [Bar, Exception, Foo]
+                  time: [1, 0, 0]
+                  tags: [consensus]
+                  schema:
+                    Foo:
+                      require: [Bar]
+                    Bar: {}
+      responses:
+        '201':
+          description: Machine created.
+          content:
+            application/json:
+              schema:
+                $ref: 'rest.yaml#/components/schemas/Serialized'
+        '400':
+          $ref: 'rest.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: 'netgraph.yaml#/components/responses/Unauthorized'
+        '409':
+          $ref: 'rest.yaml#/components/responses/Conflict'
+  /rest/mach/{id}:
+    get:
+      tags: [REST Machines]
+      operationId: restGetMachine
+      summary: Get a machine
+      parameters:
+        - $ref: 'rest.yaml#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Machine state.
+          content:
+            application/json:
+              schema:
+                $ref: 'rest.yaml#/components/schemas/Serialized'
+        '401':
+          $ref: 'netgraph.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: 'rest.yaml#/components/responses/NotFound'
+    post:
+      tags: [REST Mutations]
+      operationId: restMutateMachine
+      summary: Mutate states
+      description: |
+        Adds or removes states. A missing `kind` defaults to
+        `am_req_mutation`.
+      parameters:
+        - $ref: 'rest.yaml#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: 'rest.yaml#/components/schemas/MutationReq'
+            examples:
+              add:
+                summary: Add a state
+                value:
+                  add: [Foo]
+                  args:
+                    id: 1
+              remove:
+                summary: Remove a state
+                value:
+                  remove: [Foo]
+      responses:
+        '200':
+          description: Mutation result.
+          content:
+            application/json:
+              schema:
+                $ref: 'rest.yaml#/components/schemas/MutationResp'
+        '400':
+          $ref: 'rest.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: 'netgraph.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: 'rest.yaml#/components/responses/NotFound'
+  /rest/mach/{id}/wait:
+    post:
+      tags: [REST Waiting]
+      operationId: restWaitForStates
+      summary: Wait for states
+      description: |
+        Blocks until the requested states become active (`states`) or inactive
+        (`states_not`), or until `time` is reached. A missing `kind` defaults
+        to `am_req_waiting`.
+      parameters:
+        - $ref: 'rest.yaml#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: 'rest.yaml#/components/schemas/WaitingReq'
+            examples:
+              active:
+                summary: Wait for active states
+                value:
+                  states: [Foo, Bar]
+              inactive:
+                summary: Wait for inactive states
+                value:
+                  states_not: [Exception]
+              time:
+                summary: Wait for machine time
+                value:
+                  states: [Foo, Bar]
+                  time: [10, 20]
+      responses:
+        '200':
+          description: Waited states.
+          content:
+            application/json:
+              schema:
+                $ref: 'rest.yaml#/components/schemas/WaitingResp'
+        '400':
+          $ref: 'rest.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: 'netgraph.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: 'rest.yaml#/components/responses/NotFound'
+  /rest/dispose/{id}:
+    post:
+      tags: [REST Lifecycle]
+      operationId: restDisposeMachine
+      summary: Dispose a machine
+      description: Removes the machine from the group and calls `Dispose()`.
+      parameters:
+        - $ref: 'rest.yaml#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Machine disposed.
+          content:
+            application/json:
+              schema:
+                $ref: 'rest.yaml#/components/schemas/DisposeResp'
+        '401':
+          $ref: 'netgraph.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: 'rest.yaml#/components/responses/NotFound'
+  /graph/query:
+    post:
+      tags: [Graph Queries]
+      operationId: graphExecGql
+      summary: Execute a GQL statement
+      description: |
+        Executes a raw Graph Query Language statement against
+        `NetworkGraph.Db`. The body is trimmed and limited to 1 MiB. The result
+        is an array of rows, each a map of output column names to values.
+      requestBody:
+        required: true
+        content:
+          text/plain:
+            schema:
+              type: string
+            example: "MATCH (m:Machine) RETURN m.id AS id"
+      responses:
+        '200':
+          description: Query rows keyed by output column name.
+          content:
+            application/json:
+              schema:
+                $ref: 'netgraph.yaml#/components/schemas/GqlResult'
+              example:
+                - id: my-machine
+            application/msgpack:
+              schema:
+                $ref: 'netgraph.yaml#/components/schemas/GqlResult'
+        '400':
+          $ref: 'netgraph.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: 'netgraph.yaml#/components/responses/Unauthorized'
+  /graph/machine:
+    get:
+      tags: [Graph Machines]
+      operationId: graphGetMachine
+      summary: Get a serialized machine
+      description: |
+        Rebuilds an `am.Serialized` from the mirrored GQL database, ordering
+        states by the schema's state index. Requires `NetworkGraph.Db`.
+      parameters:
+        - $ref: 'netgraph.yaml#/components/parameters/MachineIdQuery'
+      responses:
+        '200':
+          description: Machine state.
+          content:
+            application/json:
+              schema:
+                $ref: 'rest.yaml#/components/schemas/Serialized'
+            application/msgpack:
+              schema:
+                $ref: 'rest.yaml#/components/schemas/Serialized'
+        '400':
+          $ref: 'netgraph.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: 'netgraph.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: 'netgraph.yaml#/components/responses/NotFound'
+        '500':
+          $ref: 'netgraph.yaml#/components/responses/InternalServerError'
+  /graph/history:
+    post:
+      tags: [Graph History]
+      operationId: graphQueryHistory
+      summary: Run a history action
+      description: |
+        Runs a history API method of one tracked machine (`HistoryGraph`).
+        `action` defaults to `find-latest`.
+
+        - `*-between` actions require `state` and use `start`/`end` (RFC3339).
+        - `latest-*` actions require `states` (comma-separated).
+        - `find-latest` supports `start`, `end`, `limit`, and the `active`,
+          `activated`, `inactive`, `deactivated` filters.
+        - `was-state-chain` requires `chain` (comma-separated, with `_` for
+          same-transition state groups) and optionally `tail` and `timeouts`.
+
+        `timeouts` is positional with `chain`; steps are `nil`, `N * nil`, or
+        parenthesized CQL2 expressions evaluated against tick differences
+        between matched steps `i-1` and `i`. List params are comma-separated.
+        Params are sent as an `application/x-www-form-urlencoded` body (query
+        params are also accepted as fallback).
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: 'netgraph.yaml#/components/schemas/HistoryReq'
+      responses:
+        '200':
+          description: History action result.
+          content:
+            application/json:
+              schema:
+                $ref: 'netgraph.yaml#/components/schemas/HistoryResp'
+            application/msgpack:
+              schema:
+                $ref: 'netgraph.yaml#/components/schemas/HistoryResp'
+        '400':
+          $ref: 'netgraph.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: 'netgraph.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: 'netgraph.yaml#/components/responses/NotFound'
+        '500':
+          $ref: 'netgraph.yaml#/components/responses/InternalServerError'
+  /graph/ws:
+    get:
+      tags: [Graph WebSocket]
+      operationId: graphWebSocket
+      summary: NetworkGraph WebSocket frame API
+      description: |
+        Upgrades the connection to a WebSocket. One frame per request, with the
+        reply encoded using the same frame type/encoding.
+
+        Text frames (JSON):
+
+        - Raw GQL text frame -> GQL rows as JSON.
+        - `{"machine": "<id>"}` -> `Serialized`.
+        - `{"history": "<id>", "action": "...", ...}` -> `HistoryResp`; all
+          values are strings and use the same params as `POST /graph/history`.
+
+        Binary frames (msgpack): msgpack equivalents of the above. Errors are
+        returned as `{"error": "..."}` in the same encoding.
+      responses:
+        '101':
+          description: Switching Protocols (WebSocket upgraded).
+        '400':
+          description: Invalid WebSocket handshake or request.
+          content:
+            application/json:
+              schema:
+                $ref: 'rest.yaml#/components/schemas/Error'
+        '401':
+          $ref: 'netgraph.yaml#/components/responses/Unauthorized'
+  /listen/{id}/{addr}:
+    get:
+      tags: [Tunnels]
+      operationId: listenTunnel
+      summary: WebSocket tunnel to a local TCP listener
+      description: |
+        Available with `--wasm`. Upgrades to a WebSocket carrying raw TCP bytes
+        as binary frames. The client asks the relay to listen on `addr`, or
+        dispatch to a configured `TunnelMatcher` by `id`.
+
+        `id` is checked against `--acl-mach-id` when configured; the WebSocket
+        `Origin` is checked against `--acl-ws-origin` when configured.
+
+        Example: `/listen/browser-bar-1/localhost:8082`.
+      parameters:
+        - $ref: '#/components/parameters/TunnelId'
+        - $ref: '#/components/parameters/TunnelAddr'
+      responses:
+        '101':
+          description: Switching Protocols (binary TCP tunnel).
+        '400':
+          description: Invalid WebSocket handshake or path.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '401':
+          description: Invalid API key or unauthorized machine ID.
+          content:
+            application/json:
+              schema:
+                $ref: 'rest.yaml#/components/schemas/Error'
+            text/plain:
+              schema:
+                type: string
+              example: Unauthorized Machine ID
+  /dial/{id}/{addr}:
+    get:
+      tags: [Tunnels]
+      operationId: dialTunnel
+      summary: WebSocket tunnel dialing a TCP address
+      description: |
+        Available with `--wasm`. Upgrades to a WebSocket carrying raw TCP bytes
+        as binary frames and connects to the local TCP `addr` (or dispatches
+        to a configured `DialMatcher` by `id`).
+
+        `id` is checked against `--acl-mach-id` when configured; the WebSocket
+        `Origin` is checked against `--acl-ws-origin` when configured.
+
+        Example: `/dial/foo/localhost:1234`.
+      parameters:
+        - $ref: '#/components/parameters/TunnelId'
+        - $ref: '#/components/parameters/TunnelAddr'
+      responses:
+        '101':
+          description: Switching Protocols (binary TCP tunnel).
+        '400':
+          description: Invalid WebSocket handshake or path.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '401':
+          description: Invalid API key or unauthorized machine ID.
+          content:
+            application/json:
+              schema:
+                $ref: 'rest.yaml#/components/schemas/Error'
+            text/plain:
+              schema:
+                type: string
+              example: Unauthorized ID
+  /:
+    get:
+      tags: [Static]
+      operationId: staticFiles
+      summary: Optional static WASM files
+      description: |
+        Serves static files from `--wasm-static-dir` when `--wasm` is enabled.
+        Unmatched paths are served as files too. Not protected by
+        `--acl-api-key`.
+      responses:
+        '200':
+          description: File content.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: File not found.
+components:
+  securitySchemes:
+    ApiKeyHeader:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: |
+        Optional API key, required only with `--acl-api-key`. WebSocket clients
+        may send it as a `Sec-WebSocket-Protocol` token instead.
+  parameters:
+    TunnelId:
+      name: id
+      in: path
+      required: true
+      description: Tunnel/machine ID used for `--acl-mach-id` and matchers.
+      schema:
+        type: string
+      example: browser-bar-1
+    TunnelAddr:
+      name: addr
+      in: path
+      required: true
+      description: TCP address (single URL path segment), eg `localhost:8082`.
+      schema:
+        type: string
+      example: localhost:8082
