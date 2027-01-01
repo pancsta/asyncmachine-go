@@ -796,6 +796,7 @@ type TracerData struct {
 	// Tracked idx -> machine idx
 	TrackedIdxs []int
 	// mach time on the client according to tracked states
+	// TODO?
 	// mTimeSumClient uint64
 }
 
@@ -806,10 +807,16 @@ type TracerMutation struct {
 }
 
 type SourceConfig struct {
-	SyncMutations     atomic.Bool
+	// sync all mutations, one by one
+	// Useful for per-tick subscriptions and handler call mirroring.
+	SyncMutations atomic.Bool
+	// allowlist for tracked states
 	SyncAllowedStates atomic.Pointer[am.S]
+	// exclude these states from tracked states
 	SyncSkippedStates atomic.Pointer[am.S]
-	SyncSchema        atomic.Bool
+	// pull the schema from the source
+	SyncSchema atomic.Bool
+	// sync only active / inactive (max +1 tick per state or +2 for multi states)
 	SyncShallowClocks atomic.Bool
 }
 
@@ -856,7 +863,7 @@ func (t *SourceTracer) TransitionEnd(tx *am.Transition) {
 		return
 	}
 
-	srcMach := tx.Machine
+	srcMach := tx.MachApi
 
 	// init cache
 	allStates := srcMach.StateNames()
@@ -945,8 +952,6 @@ func (t *SourceTracer) calcTrackedStates(states am.S) {
 
 // ///// ///// /////
 
-// ///// ///// /////
-
 // ///// MISC
 
 // ///// ///// /////
@@ -1001,7 +1006,6 @@ func MachReplEnv(mach am.Api, opts *ReplOpts) (error, <-chan error) {
 
 // MachRepl sets up a machine for a REPL connection, which allows for
 // mutations, like any other RPC connection. See [/tools/cmd/arpc] for usage.
-// This function is considered a debugging helper and can panic.
 //
 // addr: address to listen on, defaults to 127.0.0.1:0
 // addrDir: optional dir path to save the address file as addrDir/mach-id.addr

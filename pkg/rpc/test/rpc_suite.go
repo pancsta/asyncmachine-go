@@ -189,7 +189,7 @@ func TemplateTestAddMany(t *testing.T, newTest NewTestFactory) {
 		close(whenD)
 	}()
 	states := am.S{sst.A, sst.C}
-	for i := 0; i < 500; i++ {
+	for range 500 {
 		c.NetMach.Add(states, nil)
 	}
 	c.NetMach.Add1(sst.D, nil)
