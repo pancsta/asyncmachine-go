@@ -7,6 +7,265 @@ import (
 	. "github.com/pancsta/asyncmachine-go/pkg/states/global"
 )
 
+// BootstrapStatesDef contains all the states of the Bootstrap state machine.
+// The target state is WorkerAddr, activated by an aRPC client.
+type BootstrapStatesDef struct {
+	*am.StatesBase
+
+	// WorkerAddr - The awaited worker passed its connection details.
+	WorkerAddr string
+
+	// inherit from BasicStatesDef
+	*ssam.BasicStatesDef
+	// inherit from StateSourceStatesDef
+	*ssrpc.StateSourceStatesDef
+}
+
+// BootstrapSchema represents all relations and properties of
+// BootstrapStatesDef.
+var BootstrapSchema = ssam.BasicSchema.Merge(
+	// inherit from WorkerStruct
+	ssrpc.StateSourceSchema,
+	am.Schema{
+		cos.WorkerAddr: {},
+	})
+
+// EXPORTS AND GROUPS
+
+var (
+	cos = am.NewStates(BootstrapStatesDef{})
+
+	// BootstrapStates contains all the states for the Bootstrap machine.
+	BootstrapStates = cos
+)
+
+// ClientStatesDef contains all the states of the Client state machine.
+type ClientStatesDef struct {
+	*am.StatesBase
+
+	Exception     string
+	ErrWorker     string
+	ErrSupervisor string
+
+	// worker
+
+	WorkerDisconnected  string
+	WorkerConnecting    string
+	WorkerConnected     string
+	WorkerDisconnecting string
+	WorkerReady         string
+	// Ready - Client is connected to a worker and ready to delegate work and
+	// receive payloads.
+	Ready string
+
+	// supervisor
+
+	SuperDisconnected  string
+	SuperConnecting    string
+	SuperConnected     string
+	SuperDisconnecting string
+	// SuperReady - Client is fully connected to the Supervisor.
+	SuperReady string
+	// WorkerRequested - Client has requested a NetMach from the Supervisor.
+	WorkerRequested string
+
+	// inherit from BasicStatesDef
+	*ssam.BasicStatesDef
+	// inherit from ConsumerStatesDef
+	*ssrpc.ConsumerStatesDef
+}
+
+// ClientGroupsDef contains all the state groups of the Client state machine.
+type ClientGroupsDef struct {
+	*ssam.ConnectedGroupsDef
+	// TODO?
+}
+
+// ClientSchema represents all relations and properties of ClientStates.
+var ClientSchema = ssam.BasicSchema.Merge(
+	// inherit from ConsumerSchema
+	ssrpc.ConsumerSchema,
+	am.Schema{
+
+		ssC.Exception: {},
+
+		// errors
+
+		ssC.ErrWorker:     {Require: S{Exception}},
+		ssC.ErrSupervisor: {Require: S{Exception}},
+
+		ssC.WorkerDisconnected:  {},
+		ssC.WorkerConnecting:    {},
+		ssC.WorkerConnected:     {},
+		ssC.WorkerDisconnecting: {},
+		ssC.WorkerReady:         {Remove: S{ssC.WorkerRequested}},
+		ssC.Ready: {
+			Auto:    true,
+			Require: S{ssC.WorkerReady},
+		},
+
+		// piped
+
+		ssC.SuperDisconnected:  {},
+		ssC.SuperConnecting:    {},
+		ssC.SuperConnected:     {},
+		ssC.SuperDisconnecting: {},
+		ssC.SuperReady:         {},
+
+		// client
+
+		ssC.WorkerRequested: {Require: S{ssC.SuperReady}},
+	})
+
+// TODO handlers iface
+
+// EXPORTS AND GROUPS
+
+var (
+	ssC = am.NewStates(ClientStatesDef{})
+	sgC = am.NewStateGroups(ClientGroupsDef{}, ssam.ConnectedGroups)
+
+	// ClientStates contains all the states for the Client machine.
+	ClientStates = ssC
+	// ClientGroups contains all the state groups for the Client machine.
+	ClientGroups = sgC
+)
+
+// WorkerStatesDef contains all the states of the NetMach state machine.
+type WorkerStatesDef struct {
+	*am.StatesBase
+
+	// errors
+
+	ErrWork        string
+	ErrWorkTimeout string
+	ErrClient      string
+	ErrSupervisor  string
+
+	// basics
+
+	// Ready - NetMach is able to perform work.
+	Ready string
+
+	// rpc
+
+	// LocalRpcReady - Supervisor RPC server is ready for connections.
+	LocalRpcReady string
+	// PublicRpcReady - Client RPC server is ready for connections.
+	PublicRpcReady string
+	// RpcReady - both RPC servers are ready.
+	RpcReady string
+	// SuperConnected - NetMach is connected to the Supervisor.
+	SuperConnected string
+	// ServeClient - NetMach is requested to accept a connection from client
+	// am.A["id"].
+	ServeClient string
+	// ClientConnected - NetMach is connected to a client.
+	ClientConnected string
+	// Send payload to the client
+	ClientSendPayload string
+	// Send payload to the supervisor
+	SuperSendPayload string
+
+	// work
+
+	Idle          string
+	WorkRequested string
+	Working       string
+	WorkReady     string
+
+	// inherit from BasicStatesDef
+	*ssam.BasicStatesDef
+	// inherit from StateSourceStatesDef
+	*ssrpc.StateSourceStatesDef
+}
+
+// WorkerGroupsDef contains all the state groups of the NetMach state machine.
+type WorkerGroupsDef struct {
+
+	// WorkStatus represents work-related states, 1 active at a time. This group
+	// has to be bound by the implementation, e.g. using Add relation from custom
+	// work states.
+	WorkStatus S
+}
+
+// WorkerSchema represents all relations and properties of WorkerStates.
+var WorkerSchema = ssam.BasicSchema.Merge(
+	// inherit from NetMach
+	ssrpc.StateSourceSchema,
+	am.Schema{
+
+		// errors
+
+		ssW.ErrWork:        {Require: S{Exception}},
+		ssW.ErrWorkTimeout: {Require: S{Exception}},
+		ssW.ErrClient:      {Require: S{Exception}},
+		ssW.ErrSupervisor:  {Require: S{Exception}},
+
+		// basics
+
+		ssW.Ready: {Require: S{ssW.LocalRpcReady}},
+
+		// piped
+
+		ssW.LocalRpcReady:  {Require: S{ssW.Start}},
+		ssW.PublicRpcReady: {Require: S{ssW.Start}},
+
+		// rpc
+
+		ssW.RpcReady: {
+			Auto:    true,
+			Require: S{ssW.LocalRpcReady, ssW.PublicRpcReady},
+		},
+		ssW.SuperConnected:  {Require: S{ssW.Start}},
+		ssW.ServeClient:     {Require: S{ssW.PublicRpcReady}},
+		ssW.ClientConnected: {Require: S{ssW.Start}},
+		ssW.ClientSendPayload: {
+			Require: S{ssW.PublicRpcReady},
+		},
+		ssW.SuperSendPayload: {
+			Require: S{ssW.LocalRpcReady},
+		},
+
+		// work
+
+		ssW.Idle: {
+			Auto:    true,
+			Require: S{ssW.Ready},
+			Remove:  sgW.WorkStatus,
+		},
+		ssW.WorkRequested: {
+			Require: S{ssW.Ready},
+			Remove:  sgW.WorkStatus,
+		},
+		ssW.Working: {
+			Require: S{ssW.Ready},
+			Remove:  sgW.WorkStatus,
+		},
+		ssW.WorkReady: {
+			Require: S{ssW.Ready},
+			Remove:  sgW.WorkStatus,
+		},
+	})
+
+// EXPORTS AND GROUPS
+
+var (
+	// ssW is worker states from WorkerStatesDef.
+	ssW = am.NewStates(WorkerStatesDef{})
+
+	// sgW is worker groups from WorkerGroupsDef.
+	sgW = am.NewStateGroups(WorkerGroupsDef{
+		WorkStatus: S{ssW.WorkRequested, ssW.Working, ssW.WorkReady, ssW.Idle},
+	})
+
+	// WorkerStates contains all the states for the NetMach machine.
+	WorkerStates = ssW
+
+	// WorkerGroups contains all the state groups for the NetMach machine.
+	WorkerGroups = sgW
+)
+
 // SupervisorStatesDef contains all the states of the Supervisor state machine.
 type SupervisorStatesDef struct {
 	*am.StatesBase

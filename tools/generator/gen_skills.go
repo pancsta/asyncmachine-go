@@ -437,13 +437,13 @@ func readPackageReadmes() ([]ReadmeSection, error) {
 		}
 	}
 
-	// pkg/pubsub is a separate Go module and can't be embedded. Add it when
+	// pkg/x/pubsub is a separate Go module and can't be embedded. Add it when
 	// running from the repo.
 	if root := goModuleRoot(); root != "" {
-		path := filepath.Join(root, "pkg", "pubsub", "README.md")
+		path := filepath.Join(root, "pkg", "x", "pubsub", "README.md")
 		if content, err := os.ReadFile(path); err == nil {
 			readmes = append(readmes, ReadmeSection{
-				Path:     "pkg/pubsub/README.md",
+				Path:     "pkg/x/pubsub/README.md",
 				Filename: "README.md",
 				Content:  stripLeadingH1(strings.TrimSpace(string(content))),
 			})

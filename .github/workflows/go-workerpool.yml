@@ -1,4 +1,4 @@
-name: Go Test /pkg/node
+name: Go Test /pkg/x/workerpool
 
 on: [push]
 
@@ -21,5 +21,5 @@ jobs:
 
       # run
 
-      - name: Test /pkg/node
-        run: task test-path -- ./pkg/node/...
+      - name: Test /pkg/x/workerpool
+        run: task test-path -- ./pkg/x/workerpool/...

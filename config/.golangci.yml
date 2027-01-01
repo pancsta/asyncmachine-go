@@ -40,3 +40,4 @@ formatters:
       - ^tmp
 run:
   allow-parallel-runners: true
+  relative-path-mode: gomod
