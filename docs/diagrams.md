@@ -17,6 +17,7 @@ These are documentation diagrams, if you're looking for machine diagrams head ov
   * [aRPC Sync (Clocks)](#arpc-sync-clocks)
   * [aRPC Partial Distribution](#arpc-partial-distribution)
   * [aRPC Handler Mutations](#arpc-handler-mutations)
+* [Cluster](#cluster)
 * [Graph](#graph)
   * [NetworkGraph](#networkgraph)
   * [4-cluster GQL ring](#4-cluster-gql-ring)
@@ -130,6 +131,10 @@ Channel-broadcast waiting on clock values.
 
 ![aRPC Handler Mutations diagram](https://pancsta.github.io/assets/asyncmachine-go/diagrams/arpc-handlers.d2.dark.svg)
 
+## Cluster
+
+![Raft cluster diagram](https://pancsta.github.io/assets/asyncmachine-go/diagrams/raft-cluster.d2.dark.svg)
+
 ## Graph
 
 ### NetworkGraph
@@ -174,7 +179,7 @@ Consumer requests payload from a remote worker.
 
 ### Worker Bootstrap
 
-[Node Supervisor](/pkg/node/README.md) forks a new worker process for the pool.
+[Node Supervisor](/pkg/x/workerpool/README.md) forks a new worker process for the pool.
 
 <div align="center"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://pancsta.github.io/assets/asyncmachine-go/diagrams/flows-worker-bootstrap.mermaid.dark.svg">

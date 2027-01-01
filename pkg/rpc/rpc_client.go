@@ -799,7 +799,11 @@ func (c *Client) Sync() am.Time {
 	// process
 	c.clockSet(resp.Time, resp.QueueTick, resp.MachTick)
 
-	return c.NetMach.machTime
+	c.netMachInt.Lock()
+	ret := slices.Clone(c.NetMach.machTime)
+	c.netMachInt.Unlock()
+
+	return ret
 }
 
 // Args returns a list of registered typed args for a given machine.

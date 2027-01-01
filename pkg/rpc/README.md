@@ -39,9 +39,8 @@ Check out the [dedicated example](/examples/arpc), [gRPC benchmark](/examples/be
 
 Not implemented (yet):
 
-- `WhenArgs`
 - chunked payloads
-- JSON encoding
+- JSON and msgpack formats
 
 Each RPC server can handle 1 RPC client at a time, but 1 state source (asyncmachine) can have many RPC servers attached
 to itself (via [Tracer API](https://pkg.go.dev/github.com/pancsta/asyncmachine-go/pkg/machine#Tracer)).
@@ -332,7 +331,7 @@ optimizations.
 Locally piped Network Machine can then run local handlers (via a local [`/pkg/machine.Machine`](https://pkg.go.dev/github.com/pancsta/asyncmachine-go/pkg/machine#Machine)
 instance) and mutate itself, which will effectively mutate the Network Source. Combining network handlers with selective
 distribution can lead to large network coverage (number of hosts) consuming a tiny bandwidth usage. The structure of the
-network has to be fixed, unlike in case of [`/pkg/pubsub`](/pkg/pubsub/README.md).
+network has to be fixed, unlike in case of [`/pkg/x/pubsub`](/pkg/x/pubsub/README.md).
 
 By combining **Network Handlers** with **Selective Distribution** received by a redundant number of clients (per state),
 we can create multidimensional graphs. Those could be developed further with "voting receivers" (vote-based firewalls)
@@ -560,7 +559,7 @@ basic RPC).
 
 ## Status
 
-Testing, not semantically versioned.
+Testing, semantically versioned.
 
 ## monorepo
 

@@ -1,7 +1,7 @@
 # WebAssembly Support
 
 **asyncmachine-go** support WebAssembly through WebSockets-to-TCP tunnels and MessageChannels between WebWorkers for all
-packages besides `/pkg/pubsub` and `/pkg/node` (not due to technical reasons). The distributed nature of the framework
+packages besides `/pkg/x/pubsub` and `/pkg/x/workerpool` (not due to technical reasons). The distributed nature of the framework
 makes a perfect fit for a [single-threaded environment of WASM](https://github.com/tinygo-org/tinygo/issues/2630),
 and **WebWorkers**, which can easily synchronize and chunk work between CPU cores.
 

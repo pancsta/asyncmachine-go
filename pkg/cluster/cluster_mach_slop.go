@@ -170,6 +170,7 @@ func (m *Machine) startServer(addr string) error {
 					pi = 10 * time.Millisecond
 				}
 				srv.PushInterval.Store(&pi)
+				srv.Conn = conn
 				m.serversMu.Lock()
 				m.servers = append(m.servers, srv)
 				m.serversMu.Unlock()

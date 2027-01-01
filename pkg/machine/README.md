@@ -402,10 +402,10 @@ All examples and benchmarks can be found in [/examples](/examples/README.md).
 </div>
 
 - [`/tools/cmd/am-dbg`](/tools/cmd/am-dbg/README.md) Multi-client TUI debugger.
+- [`/tools/cmd/am-gen`](/tools/cmd/am-gen) Generates schema files, Grafanas, and code fixes.
 - [`/tools/cmd/arpc`](/tools/cmd/arpc) Network-native REPL and CLI.
-- [`/tools/cmd/am-vis`](/tools/cmd/am-vis) Generates D2 diagrams.
-- [`/tools/cmd/am-gen`](/tools/cmd/am-gen) Generates schema files and Grafana dashboards.
-- [`/tools/cmd/am-relay`](/tools/cmd/am-relay) Rotates logs and relays WASM.
+- [`/tools/cmd/am-vis`](/tools/cmd/am-vis) Generates D2 diagrams of the machine graph.
+- [`/tools/cmd/am-relay`](/tools/cmd/am-relay) Serves and converts formats from other pkgs.
 
 ## Apps
 
@@ -415,7 +415,7 @@ All examples and benchmarks can be found in [/examples](/examples/README.md).
 - [secai](https://github.com/pancsta/secai) - AI Workflows framework
   - [livepage](https://github.com/pancsta/livepage) [go-app](https://go-app.dev/) HTML projection ([code](https://github.com/pancsta/secai/tree/main/web/browser))
   - WebAssembly [go-app](https://go-app.dev/) PWA ([code](https://github.com/pancsta/secai/blob/v0.8.0/web))
-- Self-hosting of [pkg/rpc](/pkg/rpc/states), [pkg/node](/pkg/node/states), [pkg/pubsub](/pkg/pubsub/states)
+- Self-hosting of [pkg/rpc](/pkg/rpc/states), [pkg/x/workerpool](/pkg/x/workerpool/states), [pkg/x/pubsub](/pkg/x/pubsub/states)
 - [arpc REPL](/tools/repl/states) - Cobra-based REPL
 - [am-dbg TUI Debugger](/tools/debugger/states) - Single state-machine TUI app
 - [libp2p PubSub Simulator](https://github.com/pancsta/go-libp2p-pubsub-benchmark/#libp2p-pubsub-simulator) - Sandbox
@@ -443,6 +443,10 @@ but all of these are also implemented in the [transparent RPC layer](/pkg/rpc/RE
 type A map[string]any
 // S (state names) is a string list of state names.
 type S []string
+// ActiveNow encodes states active at the same time as one chain step, eg
+// "Step2_SameTime", for use with pkg/history.WasStateChain.
+func ActiveNow(states ...S) string
+func ActiveNow1(states ...string) string
 type Time []uint64
 type Clock map[string]uint64
 type Result int

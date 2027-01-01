@@ -5,11 +5,14 @@
 > [!NOTE]
 > **asyncmachine-go** is a declarative execution model based on AOP, actor model, and state machines.
 
-**/pkg/integrations** integrates asyncmachine with other projects and technologies:
+**/pkg/integrations** integrates asyncmachine-go with other projects and technologies:
 
 - [JSON](#json)
 - [NATS](#nats)
 - [MCP](#mcp)
+- [REST](#rest)
+- [gRPC](#grpc)
+- [Ark ECS](#ark-ecs)
 - [Interpreted State Machines](#interpreted-state-machines)
 
 ## JSON
@@ -26,7 +29,7 @@ machine has a dedicated subtopic for mutation requests.
 - [`GetterResp`](/pkg/integrations/integrations.go) ([jsonschema](/docs/jsonschema/getter_resp.json))
 
 ```go
-import amjson "github.com/pancsta/asyncmachine-go/pkg/integration"
+import "github.com/pancsta/asyncmachine-go/pkg/integrations"
 
 // create a subscription to Foo
 reqSub := integrations.NewWaitingReq()
@@ -42,8 +45,8 @@ State machines are exposed under a **topic**, with each state machine also being
 subscribers.
 
 ```go
-import am "github.com/pancsta/asyncmachine-go"
-import nats "github.com/pancsta/asyncmachine-go/pkg/integration/nats"
+import am "github.com/pancsta/asyncmachine-go/pkg/machine"
+import nats "github.com/pancsta/asyncmachine-go/pkg/integrations/nats"
 
 // ...
 
@@ -103,6 +106,87 @@ if err != nil {
     return nil, err
 }
 srv.Http.Start(":8753")
+```
+
+## REST
+
+[JSON REST API](/pkg/integrations/rest/rest.go) exposing a group of machines: list/get/create, mutate, wait, and dispose.
+
+- `GET /mach`, `GET /mach/{id}`
+- `POST /mach`, `POST /mach/{id}`, `POST /mach/{id}/wait`
+- `POST /dispose/{id}`
+
+```go
+import (
+    amhelp "github.com/pancsta/asyncmachine-go/pkg/helpers"
+    "github.com/pancsta/asyncmachine-go/pkg/integrations/rest"
+)
+
+srv := rest.New(ctx, amhelp.MachGroup{mach})
+go srv.ListenAndServe(":8080")
+```
+
+## gRPC
+
+[gRPC API](/pkg/integrations/grpc/grpc.go), equivalent to REST with the same machine group and filters.
+See the [gRPC reference](/docs/grpc.md) and [`api.proto`](/pkg/integrations/grpc/api.proto).
+
+```go
+import (
+    amhelp "github.com/pancsta/asyncmachine-go/pkg/helpers"
+    amgrpc "github.com/pancsta/asyncmachine-go/pkg/integrations/grpc"
+)
+
+srv := amgrpc.New(ctx, amhelp.MachGroup{mach})
+go srv.ListenAndServe(":9090")
+```
+
+## Ark ECS
+
+[Ark](https://github.com/mlange-42/ark) ECS integration: back a [`/pkg/graph`](/pkg/graph) with an Ark ECS world, so
+custom entities/components and graph machines can share the same world.
+
+```go
+import (
+    "github.com/mlange-42/ark/ecs"
+    amark "github.com/pancsta/asyncmachine-go/pkg/integrations/ark"
+)
+
+type Position struct {
+    X, Y float64
+}
+
+type Health struct {
+    HP int
+}
+
+// create an Ark world and an asyncmachine graph backed by it
+world, graph, err := amark.New(parent)
+if err != nil {
+    panic(err)
+}
+
+// generic Ark ECS entities/components can live next to the graph
+positions := ecs.NewMap1[Position](world)
+healths := ecs.NewMap1[Health](world)
+entity := positions.NewEntity(&Position{X: 1, Y: 2})
+healths.Add(entity, &Health{HP: 100})
+
+// query entities with Position + Health using an Ark ECS query
+query := ecs.NewFilter2[Position, Health](world).Query()
+defer query.Close()
+for query.Next() {
+    pos, health := query.Get()
+    if health.HP > 0 {
+        pos.X += 1
+    }
+}
+
+// query machines stored in the graph
+if mach, ok := graph.Machine("my-machine"); ok {
+    println("machine:", mach.ID)
+}
+println("machines:", graph.MachineCount())
 ```
 
 ## Interpreted State Machines

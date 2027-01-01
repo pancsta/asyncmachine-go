@@ -249,7 +249,8 @@ am-relay --rest --grpc --graph --graph-db --graph-hist
 - Graph HTTP: `http://localhost:12736/graph/`
   - `POST /graph/query` raw GQL
   - `GET /graph/machine?id=X`
-  - `GET /graph/history?id=X&action=...`
+  - `POST /graph/history` form params (`id`, `action`, ...)
+  - `POST /graph/history` with `action=was-state-chain&chain=A,B&tail=true&timeouts=nil%20(Heartbeat%20%3C%3D%2040)%20nil`
   - `GET /graph/ws` WebSocket
 - gRPC: `localhost:12737`
 - History shards: `am-relay/history/hist-N.sqlite` (`--graph-hist-shards`)

@@ -279,7 +279,9 @@ func (m *Mux) NewServer(
 		return nil, err
 	}
 
-	srv.Conn = conn
+	if srv.Conn == nil {
+		srv.Conn = conn
+	}
 	srv.Start(e)
 
 	return srv, nil
