@@ -73,7 +73,8 @@ Valid for --inherit:
 - connected
 - disposed
 - rpc/statesrc
-- node/worker
+- workerpool/worker
+- cluster
 
 Usage: am-gen [--version] <command> [<args>]
 
@@ -145,7 +146,7 @@ Positional arguments:
 ## Schema Files
 
 - define state names and properties (`:auto` and `:multi`)
-- easily inherit from `pkg/states`, `pkg/rpc/states`, and `pkg/node/states`
+- easily inherit from `pkg/states`, `pkg/rpc/states`, and `pkg/x/workerpool/states`
 - create own groups and inherit existing ones
 
 ### Example Schema File
@@ -222,7 +223,7 @@ Usage: am-gen schema [--version] [--inherit INHERIT] [--group GROUP] [--groups G
 Options:
   --version
   --inherit INHERIT, -i INHERIT
-                         Inherit from built-in state-machines: basic,disposed,connected,rpc/statesrc,node/worker
+                         Inherit from built-in state-machines: basic,disposed,connected,rpc/statesrc,workerpool/worker,cluster
   --group GROUP          Repeatable group to generate. Eg: --group Group1 --group Group2
   --groups GROUPS, -g GROUPS
                          Groups to generate. Eg: Group1,Group2
@@ -252,7 +253,7 @@ Positional arguments:
 Options:
   --version
   --inherit INHERIT, -i INHERIT
-                         Inherit from built-in state-machines: basic,disposed,connected,rpc/statesrc,node/worker
+                         Inherit from built-in state-machines: basic,disposed,connected,rpc/statesrc,workerpool/worker,cluster
   --group GROUP          Repeatable group to generate. Eg: --group Group1 --group Group2
   --groups GROUPS, -g GROUPS
                          Groups to generate. Eg: Group1,Group2

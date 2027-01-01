@@ -128,6 +128,8 @@ type Server struct {
 	lockCollection sync.Mutex
 	// lock exporting updates (PushClient and responses to mutations)
 	lockExport sync.Mutex
+	// lock lastPush and lastPushData
+	lastPushMx sync.Mutex
 	// server is currently responding to a client, and pushing should be skipped
 	// respInProgress atomic.Bool
 
@@ -256,13 +258,26 @@ func NewServer(
 	}
 	mach.SemLogger().SetArgsMapper(amhelp.LogArgsMapper)
 	mach.SetGroups(states.ServerGroups, ssS)
+
+	// bind to source via Tracer API (inactive until activated)
+	s.Config = &SourceConfig{}
+	s.tracer = NewSourceTracer(mach.Id(), s.Config)
+	if _, err = stateSource.BindTracer(&serverTracer{
+		SourceTracer: s.tracer,
+		server:       s,
+	}); err != nil {
+		return nil, err
+	}
+
 	mach.OnDispose(func(id string, ctx context.Context) {
 		if l := s.Listener.Load(); l != nil {
 			_ = (*l).Close()
 			s.Listener.Store(nil)
 		}
 		s.rpcServer = nil
-		_ = s.Source.DetachTracer(s.tracer.TracerId())
+		if s.tracer != nil {
+			_ = s.Source.DetachTracer(s.tracer.TracerId())
+		}
 	})
 	s.Mach = mach
 	// optional env debug
@@ -273,16 +288,6 @@ func NewServer(
 	// states
 	if opts.WebSocketTunnel != "" {
 		mach.Add1(ssS.WebSocketTunnel, nil)
-	}
-
-	// bind to source via Tracer API (inactive until activated)
-	s.Config = &SourceConfig{}
-	s.tracer = NewSourceTracer(mach.Id(), s.Config)
-	if _, err = stateSource.BindTracer(&serverTracer{
-		SourceTracer: s.tracer,
-		server:       s,
-	}); err != nil {
-		return nil, err
 	}
 
 	// longer timeouts
@@ -622,7 +627,7 @@ func (s *Server) HandshakeDoneState(e *am.Event) {
 	defer s.lockCollection.Unlock()
 
 	// push meantime changes
-	lastTSum := s.lastPushData.MTrackedTimeSum
+	lastTSum := s.lastPushSnapshot().MTrackedTimeSum
 	if export.Time.Sum(s.tracer.TrackedStateIdxs) != lastTSum {
 		s.PushClient()
 	}
@@ -779,11 +784,13 @@ func (s *Server) schemaChange(mach am.Api, _ am.Schema) {
 	}
 
 	// memorize
+	s.lastPushMx.Lock()
 	d := s.lastPushData
 	d.MTime = export.Time
 	d.QueueTick = export.QueueTick
 	d.MTrackedTimeSum = export.Time.Sum(s.tracer.TrackedStateIdxs)
 	d.Checksum = Checksum(d.MTrackedTimeSum, d.QueueTick, d.MachTick)
+	s.lastPushMx.Unlock()
 
 	// fork and push
 	go func() {
@@ -828,16 +835,21 @@ func (s *Server) PushClient() {
 		return
 	}
 
+	s.lastPushMx.Lock()
+	last := *s.lastPushData
+	lastPush := s.lastPush
+	s.lastPushMx.Unlock()
+
 	// no change
-	if s.lastPushData.MTrackedTimeSum == data.MTrackedTimeSum &&
-		s.lastPushData.QueueTick == data.QueueTick {
+	if last.MTrackedTimeSum == data.MTrackedTimeSum &&
+		last.QueueTick == data.QueueTick {
 
 		// s.log("skip no diff")
 		return
 	}
 
 	// too often
-	if time.Since(s.lastPush) < *s.PushInterval.Load() {
+	if time.Since(lastPush) < *s.PushInterval.Load() {
 		// s.log("update too soon")
 		return
 	}
@@ -852,9 +864,9 @@ func (s *Server) PushClient() {
 		}
 		s.tracer.DataLatest.Store(nil)
 
-		err = s.pushUpdateMutations(muts)
+		err = s.pushUpdateMutations(muts, &last)
 	} else {
-		err = s.pushUpdateLatest(data)
+		err = s.pushUpdateLatest(data, &last)
 	}
 	if err != nil {
 		s.Mach.Remove1(ssS.ClientConnected, nil)
@@ -868,7 +880,9 @@ func (s *Server) PushClient() {
 }
 
 // call via by PushClient
-func (s *Server) pushUpdateMutations(muts []TracerMutation) error {
+func (s *Server) pushUpdateMutations(
+	muts []TracerMutation, last *TracerData,
+) error {
 	c := s.rpcClient.Load()
 	if c == nil {
 		return nil
@@ -877,7 +891,7 @@ func (s *Server) pushUpdateMutations(muts []TracerMutation) error {
 
 	// calculate diffs
 	updateMuts := calcUpdateMutations(s.tracer.Config.SyncSchema.Load(), muts,
-		s.lastPushData)
+		last)
 
 	// nothing to push
 	if len(updateMuts.MutationType) == 0 {
@@ -892,7 +906,7 @@ func (s *Server) pushUpdateMutations(muts []TracerMutation) error {
 }
 
 // call via by PushClient
-func (s *Server) pushUpdateLatest(data *TracerData) error {
+func (s *Server) pushUpdateLatest(data, last *TracerData) error {
 	c := s.rpcClient.Load()
 	if c == nil {
 		return nil
@@ -900,7 +914,7 @@ func (s *Server) pushUpdateLatest(data *TracerData) error {
 	defer s.Mach.PanicToErr(nil)
 
 	// calculate diff
-	update := calcUpdate(s.tracer.Config.SyncSchema.Load(), data, s.lastPushData,
+	update := calcUpdate(s.tracer.Config.SyncSchema.Load(), data, last,
 		s.tracer.Config.SyncShallowClocks.Load())
 
 	// nothing to push
@@ -923,6 +937,7 @@ func (s *Server) newMsgMutation(
 	mut am.Result, data *TracerData,
 ) *MsgSrvMutation {
 	r := MsgSrvMutation{Result: mut}
+	last := s.lastPushSnapshot()
 	// calculate diff
 	if s.tracer.Config.SyncMutations.Load() {
 		var muts []TracerMutation
@@ -932,10 +947,10 @@ func (s *Server) newMsgMutation(
 		s.tracer.DataLatest.Store(nil)
 
 		r.Mutations = calcUpdateMutations(s.tracer.Config.SyncSchema.Load(), muts,
-			s.lastPushData)
+			last)
 	} else {
 		r.Update = calcUpdate(s.tracer.Config.SyncSchema.Load(), data,
-			s.lastPushData, s.tracer.Config.SyncShallowClocks.Load())
+			last, s.tracer.Config.SyncShallowClocks.Load())
 	}
 
 	// fmt.Printf("[S] QueueTick: %d - %d\n", data.queueTick, s.lastPushQTick)
@@ -947,8 +962,18 @@ func (s *Server) newMsgMutation(
 }
 
 func (s *Server) storeLastPush(data *TracerData) {
+	s.lastPushMx.Lock()
 	s.lastPush = time.Now()
 	s.lastPushData = data
+	s.lastPushMx.Unlock()
+}
+
+func (s *Server) lastPushSnapshot() *TracerData {
+	s.lastPushMx.Lock()
+	defer s.lastPushMx.Unlock()
+	ret := *s.lastPushData
+
+	return &ret
 }
 
 func (s *Server) newWebsocketHandler(e *am.Event) http.HandlerFunc {
@@ -1084,10 +1109,12 @@ func (s *Server) RemoteHello(
 	}
 
 	// memorize
+	s.lastPushMx.Lock()
 	s.lastPushData.MTime = export.Time
 	s.lastPushData.QueueTick = export.QueueTick
 	s.lastPushData.MTrackedTimeSum = tTrackedSum
 	s.lastPush = time.Now()
+	s.lastPushMx.Unlock()
 	s.clientId.Store(&req.Id)
 
 	s.log("RemoteHello: t%v q%d", tTrackedSum, export.QueueTick)

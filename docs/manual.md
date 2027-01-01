@@ -399,6 +399,7 @@ States usually belong to one of these categories:
 3. Action states (e.g. Start, ShowModal, public API methods)
 4. Background tasks (e.g. Processing)
 5. Joining states (e.g. ProcessingDone)
+6. Metric states (e.g. GoalAchieved)
 
 _Action states_ often deactivate themselves after they are done, as a part of their [final handler](#final-handlers). _Joining
 states_ are used for relations with other states, as relations to an inactive state are not possible.
@@ -1290,7 +1291,7 @@ Considering that everything meaningful can be a state, so can errors. Every mach
 state (which is a [`Multi` state](#multi-states)), and an optional [`ExceptionHandler`](https://pkg.go.dev/github.com/pancsta/asyncmachine-go/pkg/machine#ExceptionHandler)
 method, which can be embedded into [handler structs](#defining-handlers).
 
-Advised error handling strategy (used by [`/pkg/node`](/pkg/node)):
+Advised error handling strategy (used by [`/pkg/x/workerpool`](/pkg/x/workerpool)):
 
 - create more detailed error states like `ErrNetwork`
   - with a [`Require` relation](#relations) to the `Exception` state
@@ -1841,7 +1842,7 @@ type A struct {
 
 ```go
 func LogArgs(args am.A) map[string]string {
-  a1 := amnode.ParseArgs(args)
+  a1 := amwp.ParseArgs(args)
   a2 := ParseArgs(args)
   if a1 == nil && a2 == nil {
     return nil
@@ -2088,13 +2089,13 @@ mach.SetSchema(machine.Schema{
 - [`/pkg/helpers`](/pkg/helpers) Useful functions when working with async state machines.
 - [`/pkg/telemetry`](/pkg/telemetry) Telemetry exporters for dbg, metrics, traces, and logs.
 - [`/pkg/rpc`](/pkg/rpc) Remote state machines, with the same API as local ones.
-- [`/pkg/history`](/pkg/history) History tracking and traversal, including Key-Value and SQL.
-- [`/pkg/integrations`](/pkg/integrations) Integrations for JSON, NATS, MCP.
+- [`/pkg/history`](/pkg/history) History tracking and traversal in mem, KV, and SQL.
+- [`/pkg/integrations`](/pkg/integrations) Integrations for JSON, NATS, MCP, REST, gRPC, Ark ECS, yaegi.
 - [`/pkg/graph`](/pkg/graph) Directional multigraph of connected state machines.
-- [`/pkg/node`](/pkg/node) Distributed worker pools with supervisors.
-- [`/pkg/pubsub`](/pkg/pubsub) Decentralized PubSub based on libp2p gossipsub.
+- [`/pkg/x/workerpool`](/pkg/x/workerpool) Distributed worker pools with supervisors.
+- [`/pkg/x/pubsub`](/pkg/x/pubsub) Decentralized PubSub based on libp2p gossipsub.
 - [`/tools/cmd/am-dbg`](/tools/cmd/am-dbg/README.md) Multi-client TUI debugger.
-- [`/tools/cmd/am-gen`](/tools/cmd/am-gen) Generates schema files and Grafana dashboards.
+- [`/tools/cmd/am-gen`](/tools/cmd/am-gen) Generates schema files, Grafanas, and code fixes.
 - [`/tools/cmd/arpc`](/tools/cmd/arpc) Network-native REPL and CLI.
-- [`/tools/cmd/am-vis`](/tools/cmd/am-vis) Generates D2 diagrams.
-- [`/tools/cmd/am-relay`](/tools/cmd/am-relay) Rotates logs and relays WASM.
+- [`/tools/cmd/am-vis`](/tools/cmd/am-vis) Generates D2 diagrams of the machine graph.
+- [`/tools/cmd/am-relay`](/tools/cmd/am-relay) Serves and converts formats from other pkgs.

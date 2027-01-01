@@ -34,7 +34,7 @@ All times are in UTC, methods thread-safe, and IDs deterministic.
 
 - conditions for extra transition info
 - proper time and space benchmarks
-- more backends (sqlc)
+- more backends
 - store time distances
 
 Below are the key APIs, the rest can be found in the [godoc](https://pkg.go.dev/github.com/pancsta/asyncmachine-go/pkg/history).
@@ -74,6 +74,7 @@ type MemoryApi interface {
     ActiveBetween(ctx context.Context, state string, start, end time.Time) bool
     DeactivatedBetween(ctx context.Context, state string, start, end time.Time) bool
     InactiveBetween(ctx context.Context, state string, start, end time.Time) bool
+    WasStateChain(ctx context.Context, chain am.S, opts *OptsStateChain) bool
 
     // DB queries
 
@@ -94,6 +95,27 @@ type MemoryApi interface {
     Dispose() error
 }
 ```
+
+State chains can be queried with `WasStateChain`:
+
+```go
+chain := am.S{
+    "Downloaded",
+    am.ActiveNow(am.S{"Step2", "SameTime"}),
+    "Finished",
+}
+// per-step timeouts: Heartbeat tick diff between step 1 and step 2 <= 40
+was := mem.WasStateChain(ctx, chain, &amhist.OptsStateChain{
+    TailIsActiveNow: true,
+    StepTimeouts:    "nil (Heartbeat <= 40) nil",
+})
+```
+
+Each chain element is a state activation step. Same-transition states are grouped
+with `am.ActiveNow` and encoded as `"Step2_SameTime"` to stay an `am.S`.
+`OptsStateChain.StepTimeouts` is positional with `chain`: each step is `nil`,
+`N * nil` for repeated nil steps, or a parenthesized CQL2 expression evaluated
+against the tick difference clock between matched steps `i-1` and `i`.
 
 ## In-Process History
 

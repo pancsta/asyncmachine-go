@@ -17,8 +17,8 @@ GOWORK=off go run ./goworkmod apply
 GOWORK=off go run ./goworkmod revert
 
 # or point at a module explicitly (dir or go.work file)
-GOWORK=off go run ./goworkmod apply  -work ../pkg/pubsub -tidy
-GOWORK=off go run ./goworkmod revert -work ../pkg/pubsub
+GOWORK=off go run ./goworkmod apply  -work ../pkg/x/pubsub -tidy
+GOWORK=off go run ./goworkmod revert -work ../pkg/x/pubsub
 GOWORK=off go run ./goworkmod apply  -work ../examples/wasm -dry-run
 ```
 
@@ -72,9 +72,9 @@ Consequences of being stateless (no sidecar file, no markers in `go.mod`):
 ## Example
 
 ```bash
-$ GOWORK=off go run ./goworkmod apply -work ../pkg/pubsub -dry-run
-apply /home/…/pkg/pubsub/go.mod
-  work: /home/…/pkg/pubsub/go.work
-  + github.com/pancsta/asyncmachine-go => ../..
+$ GOWORK=off go run ./goworkmod apply -work ../pkg/x/pubsub -dry-run
+apply /home/…/pkg/x/pubsub/go.mod
+  work: /home/…/pkg/x/pubsub/go.work
+  + github.com/pancsta/asyncmachine-go => ../../..
 apply: 1 change(s), dry-run, nothing written
 ```

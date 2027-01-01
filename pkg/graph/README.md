@@ -91,7 +91,7 @@ WHERE s.name = 'Available' AND s.active = true AND t.value = 'db'
 RETURN m.id AS id
 ```
 
-A child of a machine with a tag value:
+A submachine with a tag value:
 
 ```gql
 MATCH (m:Machine)-[:CHILD_OF]->(p:Machine)-[:HAS_TAG]->(pt:Tag)
@@ -99,7 +99,7 @@ WHERE p.id = 'somemach' AND pt.value = 'sometag'
 RETURN m.id AS id
 ```
 
-RPC conns (from `src-id` tags):
+aRPC connections between machines:
 
 ```gql
 MATCH (m:Machine)-[:CONNECTED_TO]->(src:Machine)
@@ -159,10 +159,10 @@ The native backend simply traverses `/pkg/graph.Graph` using a GQL parser from
 
 ## HistoryGraph
 
-**HistoryGraph** wraps **Graph** and tracks history via `/pkg/history/gorm` (N-shards) for all machines present in the
-graph. **NetworkGraph** supports running
+**HistoryGraph** wraps **Graph** and tracks history via `/pkg/history/gorm` (in N-shards) for all machines present in the
+graph. **NetworkGraph** also supports running
 [MemoryApi](https://pkg.go.dev/github.com/pancsta/asyncmachine-go/pkg/history#MemoryApi) queries over the `/history`
-endpoint.
+endpoint, including the `was-state-chain` action with `chain`, `tail`, and `timeouts` params.
 
 ```go
 shard0, _, _ := amhistgorm.NewDb("amhist-0", false)
