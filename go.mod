@@ -42,6 +42,7 @@ require (
 	github.com/d2lang/util-go v0.2.0
 	github.com/dave/jennifer v1.7.1
 	github.com/dgraph-io/badger/v4 v4.9.6
+	github.com/exergy-dev/go-cql2 v0.0.0-20261124231238-bb0608f67c0c
 	github.com/failsafe-go/failsafe-go v0.9.8
 	github.com/freeeve/gochickpeas v0.27.0
 	github.com/fsnotify/fsnotify v1.10.1
@@ -111,6 +112,7 @@ require (
 
 require (
 	github.com/d2lang/brotli v0.1.0 // indirect
+	github.com/exergy-dev/go-topology-suite v0.1.3 // indirect
 	github.com/google/btree v1.1.2 // indirect
 	github.com/yuin/goldmark/v2 v2.1.16 // indirect
 	golang.org/x/mod v0.43.0 // indirect
